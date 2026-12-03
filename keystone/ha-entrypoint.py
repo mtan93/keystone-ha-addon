@@ -125,7 +125,7 @@ def main() -> None:
     env["KEYSTONE_CONTROLLER_HOST"] = controller
     env["KEYSTONE_CONFIG"] = str(CONFIG_FILE)
     env["KEYSTONE_FACES_GALLERY_DIR"] = str(FACES_DIR)
-    env["KEYSTONE_AIPORT_ENABLED"] = flag(options.get("aiport_enabled", False))
+    env["KEYSTONE_AIPORT_ENABLED"] = flag(options.get("aiport_enabled", True))
     env["KEYSTONE_WEB_BIND_HOST"] = "0.0.0.0" if options.get("dashboard_on_lan") else "127.0.0.1"
     env["KEYSTONE_EMBEDDINGS_QUANTIZATION"] = text(options, "clip_precision") or "fp32"
     env["KEYSTONE_LOG_LEVEL"] = text(options, "log_level") or "INFO"

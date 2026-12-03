@@ -29,7 +29,7 @@ webui: http://[HOST]:[PORT:8088]/
 options:
   vision_base_url: ""
   vision_model: qwen3.5:9b
-  aiport_enabled: false
+  aiport_enabled: true
   dashboard_on_lan: false
   clip_precision: fp32
   mqtt_from_home_assistant: true

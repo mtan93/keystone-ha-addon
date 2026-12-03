@@ -33,7 +33,7 @@ jobs:
           mkdir -p data config
           cat > data/options.json <<'JSON'
           {"controller_host": "192.0.2.1", "vision_base_url": "", "vision_model": "qwen3.5:9b",
-           "aiport_enabled": false, "dashboard_on_lan": false, "clip_precision": "int8",
+           "aiport_enabled": true, "dashboard_on_lan": false, "clip_precision": "int8",
            "mqtt_from_home_assistant": true, "log_level": "INFO"}
           JSON
           docker run -d --name keystone -v "$PWD/data:/data" -v "$PWD/config:/config" keystone-addon-test

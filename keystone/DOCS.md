@@ -28,7 +28,7 @@ The image includes the PostgreSQL search database that Protect uses for Find Any
   | Port | Used for |
   | --- | --- |
   | TCP 8080 | AI Key adoption and management |
-  | TCP 443 | AI Port adoption, only when the virtual AI Port is on |
+  | TCP 443 | AI Port adoption (free it by turning off the virtual AI Port) |
   | TCP 5432 | Find Anything search database (PostgreSQL over TLS) |
   | TCP 8088 | Keystone's status dashboard |
   | UDP 10001 | UniFi device discovery |
@@ -48,8 +48,8 @@ The image includes the PostgreSQL search database that Protect uses for Find Any
    **Ollama URL** if you have an Ollama server.
 4. Start the add-on and watch the **Log** tab. The first start spends several
    minutes downloading models.
-5. In UniFi Protect, open **UniFi Devices** and adopt the discovered **AI Key**.
-   If you turned on the virtual AI Port, adopt it too, then pair cameras with it.
+5. In UniFi Protect, open **UniFi Devices** and adopt the discovered **AI Key** and
+   **AI Port**. Then pair your third-party cameras with the AI Port.
    The factory login is `ubnt` / `ubnt`, and Protect replaces it during adoption.
 
 ## Configuration
@@ -59,7 +59,7 @@ The image includes the PostgreSQL search database that Protect uses for Find Any
 | UniFi Protect controller IP | Your Protect console's IP address. Required. Only this address may log in to the search database. |
 | Ollama URL | Your Ollama server, for example `http://192.168.1.50:11434`. |
 | Vision model | A vision model installed in Ollama. The default is `qwen3.5:9b`. Use `qwen3.5:4b` on smaller machines. |
-| Virtual AI Port | Gives third-party ONVIF cameras Protect's smart detections. Uses port 443. |
+| Virtual AI Port | On by default. Gives third-party ONVIF cameras Protect's smart detections. Uses port 443. The AI Key is always on. |
 | Open dashboard to the network | Serves the status dashboard at `http://<home-assistant-ip>:8088`. The dashboard has no login, so it is off by default. |
 | Search model precision | `fp32` (the default) is the most accurate. `int8` needs about half the RAM. |
 | Send events to Home Assistant's MQTT broker | Publishes each event description to the Mosquitto add-on, if it is installed. |

@@ -15,8 +15,8 @@ configuration:
   aiport_enabled:
     name: Virtual AI Port
     description: >-
-      Adds a virtual AI Port, so third-party ONVIF cameras in Protect get smart
-      detections. Uses port 443 on this host.
+      On by default. Adds a virtual AI Port, so third-party ONVIF cameras in Protect
+      get smart detections. Uses port 443 on this host. The AI Key is always on.
   dashboard_on_lan:
     name: Open dashboard to the network
     description: >-

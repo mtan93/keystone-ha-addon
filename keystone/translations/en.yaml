@@ -27,6 +27,7 @@ configuration:
     description: >-
       fp32 is the most accurate and needs about 4 GB of RAM in total. int8 needs
       about half that, with slightly less precise search on Intel and AMD CPUs.
+      Use int8 on an 8 GB machine.
   hardware_acceleration:
     name: Intel GPU acceleration
     description: >-

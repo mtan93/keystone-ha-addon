@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1.2
+
+- Uses less memory at startup with Intel GPU acceleration: the models go to OpenVINO's
+  GPU device directly instead of `AUTO:GPU,CPU`, which also prepared each one on the CPU.
+  A device you set in `config.yaml` is kept.
+- On machines with less than 12 GB of RAM, the log suggests *Search model precision*
+  `int8` while it is set to `fp32`.
+
 ## 0.1.1.1
 
 - Intel iGPU acceleration, on by default: OpenVINO for Keystone's models and VA-API for

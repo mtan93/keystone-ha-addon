@@ -19,7 +19,8 @@ The image includes the PostgreSQL search database that Protect uses for Find Any
   on another computer, such as a PC with a GPU. For example, run `ollama pull qwen3.5:9b`.
   Search and smart detections work without it.
 - **Memory:** about 4 GB of free RAM, or about 2 GB with *Search model precision* set
-  to `int8`. The first start downloads about 1.6 GB of models.
+  to `int8`. On an 8 GB machine, use `int8`: Home Assistant and its other add-ons
+  usually leave too little for `fp32`. The first start downloads about 1.6 GB of models.
 - **A fixed IP address for Home Assistant.** Set a DHCP reservation for it.
   Protect remembers the address it adopted Keystone at.
 - **Free ports on the Home Assistant host.** Protect expects all of Keystone's
@@ -139,8 +140,11 @@ results for later starts. If the GPU stops responding, Keystone exits so it can 
 with a fresh GPU connection. Turn on **Watchdog** on the add-on's Info tab so Home
 Assistant restarts it. After 3 GPU failures in 30 minutes, Keystone stays on the CPU.
 
-Turn off **Intel GPU acceleration** to run everything on the CPU. Finer settings, such as
-the OpenVINO device, are under `acceleration:` in `config.yaml`.
+Turn off **Intel GPU acceleration** to run everything on the CPU. The add-on uses
+OpenVINO's `GPU` device rather than Keystone's default, `AUTO:GPU,CPU`, which also
+prepares every model on the CPU at startup and so needs more memory. To choose another
+device, set `openvino_device` under `acceleration:` in `config.yaml`; the add-on keeps
+any value other than Keystone's default. Other settings are there too.
 
 Google Coral accelerators are not supported. Event descriptions run on your Ollama server,
 so they use that machine's GPU.
@@ -151,5 +155,9 @@ so they use that machine's GPU.
   console are on the same network, and that nothing else uses port 8080 or UDP 10001.
 - **The add-on stops right after starting:** read the log. The usual causes are
   a port that's already in use or a missing controller IP.
+- **The log shows `Killed` and `status 137`, and the add-on keeps restarting:** Keystone
+  ran out of memory while loading its models. Set *Search model precision* to `int8`.
+  If it still happens, turn off **Intel GPU acceleration**. The host log
+  (Settings → System → Logs → Host) shows an `Out of memory` line for each kill.
 - **No event descriptions:** check that the Ollama URL is reachable from Home
   Assistant and that the vision model is installed in Ollama.

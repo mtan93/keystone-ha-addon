@@ -27,6 +27,10 @@ FACES_DIR = CONFIG_DIR / "faces"
 UPSTREAM_ENTRYPOINT = "/app/docker/aio-entrypoint.sh"
 PLACEHOLDER_OLLAMA = "192.0.2.20"
 DRI_DIR = Path("/dev/dri")
+MEMINFO = Path("/proc/meminfo")
+# Keystone's shipped default, which the image copies into config.yaml on first start.
+DEFAULT_OPENVINO_DEVICE = "AUTO:GPU,CPU"
+LOW_MEMORY_GB = 12
 
 
 def log(message: str) -> None:
@@ -122,12 +126,41 @@ def grant_gpu_access() -> list[str]:
     return render_nodes
 
 
+def total_memory_gb() -> float | None:
+    try:
+        for line in MEMINFO.read_text(encoding="utf-8").splitlines():
+            if line.startswith("MemTotal:"):
+                return int(line.split()[1]) / (1024 * 1024)
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
+def configured_openvino_device() -> str | None:
+    """Return acceleration.openvino_device from config.yaml: "" if unset, None if unreadable."""
+    if not CONFIG_FILE.exists():
+        return ""
+    try:
+        import yaml
+
+        data = yaml.safe_load(CONFIG_FILE.read_text(encoding="utf-8")) or {}
+    except Exception:
+        return None
+    accel = data.get("acceleration") if isinstance(data, dict) else None
+    if not isinstance(accel, dict):
+        return ""
+    return str(accel.get("openvino_device") or "").strip()
+
+
 def configure_acceleration(options: dict, env: dict) -> None:
     """Intel iGPU acceleration: OpenVINO for the models, VA-API for AI Port video decode.
 
-    With a GPU, Keystone tries it first (OpenVINO device AUTO:GPU,CPU) and falls back to the
-    CPU by itself, so a GPU that doesn't work costs a few log lines. Without one, the models
-    go straight to the CPU: OpenVINO refuses AUTO:GPU,CPU when no GPU is present.
+    With a GPU, the models use OpenVINO's GPU device, and any model the GPU can't run falls
+    back to the CPU. The GPU device is used directly instead of Keystone's default
+    AUTO:GPU,CPU because AUTO also prepares each model on the CPU while the GPU compiles it,
+    which needs memory a small machine doesn't have, and because Keystone recommends GPU
+    with this OpenVINO version. A device set in config.yaml is left as it is. Without a GPU,
+    the models go straight to the CPU: OpenVINO refuses AUTO:GPU,CPU when no GPU is present.
     """
     if not options.get("hardware_acceleration", True):
         env["KEYSTONE_ACCEL_PROVIDER"] = "cpu"
@@ -143,6 +176,8 @@ def configure_acceleration(options: dict, env: dict) -> None:
         env["KEYSTONE_ACCEL_PROVIDER"] = "auto"
         env["KEYSTONE_ACCEL_FFMPEG_HWACCEL"] = "auto"
         env["KEYSTONE_ACCEL_FFMPEG_DEVICE"] = render_nodes[0]
+        if configured_openvino_device() in ("", DEFAULT_OPENVINO_DEVICE):
+            env["KEYSTONE_ACCEL_OPENVINO_DEVICE"] = "GPU"
         log(f"Hardware acceleration on: OpenVINO and VA-API video decoding on {render_nodes[0]}.")
     else:
         env["KEYSTONE_ACCEL_PROVIDER"] = "cpu"
@@ -212,6 +247,13 @@ def main() -> None:
 
     configure_acceleration(options, env)
     prepare_config_dir()
+
+    memory = total_memory_gb()
+    if memory and memory < LOW_MEMORY_GB and env["KEYSTONE_EMBEDDINGS_QUANTIZATION"] == "fp32":
+        log(
+            f"This machine has {memory:.0f} GB of RAM. If Keystone is killed while it loads its "
+            "models (status 137), set 'Search model precision' to int8."
+        )
 
     if not text(options, "vision_base_url"):
         configured = CONFIG_FILE.read_text(encoding="utf-8") if CONFIG_FILE.exists() else ""

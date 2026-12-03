@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint add-on configuration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: frenck/action-app-linter@v3.0.0
+        with:
+          path: ./keystone
+          # addon_config is kept on purpose: app_config needs Supervisor 2026.07+.
+          ignore: deprecated-map-type
+
+  build:
+    name: Build and start
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the add-on image
+        run: docker build -t keystone-addon-test ./keystone
+
+      - name: Start it the way Home Assistant does
+        run: |
+          mkdir -p data config
+          cat > data/options.json <<'JSON'
+          {"controller_host": "192.0.2.1", "vision_base_url": "", "vision_model": "qwen3.5:9b",
+           "aiport_enabled": false, "dashboard_on_lan": false, "clip_precision": "int8",
+           "mqtt_from_home_assistant": true, "log_level": "INFO"}
+          JSON
+          docker run -d --name keystone -v "$PWD/data:/data" -v "$PWD/config:/config" keystone-addon-test
+          for _ in $(seq 1 60); do
+            if docker exec keystone pg_isready -q -h /run/postgresql 2>/dev/null \
+               && docker top keystone | grep -q "keystone run"; then
+              docker logs keystone
+              echo "PostgreSQL and Keystone are running."
+              exit 0
+            fi
+            sleep 5
+          done
+          docker logs keystone
+          exit 1
+
+      - name: Check the config folder was set up
+        run: |
+          sudo test -f config/config.yaml
+          sudo test -d config/faces
+          sudo test -s data/postgres/PG_VERSION

@@ -1,0 +1,130 @@
+# Keystone
+
+[Keystone](https://github.com/seeARMS/keystone) is a free, open-source virtual
+**AI Key** and **AI Port** for UniFi Protect. UniFi Protect adopts it like
+Ubiquiti's hardware and sends it the same work: plain-English *Find Anything*
+search, event descriptions, and smart detections for third-party ONVIF cameras.
+Open models do the work on your own network.
+
+This add-on runs Keystone's all-in-one image, `ghcr.io/seearms/keystone-aio`.
+The image includes the PostgreSQL search database that Protect uses for Find Anything.
+
+> Keystone is an unofficial community project and is not affiliated with Ubiquiti.
+> This add-on is a community wrapper and is not affiliated with Keystone's author.
+
+## Before you start
+
+- **UniFi Protect 7.3 or newer** on a UniFi console on the same network.
+- **Ollama with a vision model** (optional, for event descriptions). Ollama can run
+  on another computer, such as a PC with a GPU. For example, run `ollama pull qwen3.5:9b`.
+  Search and smart detections work without it.
+- **Memory:** about 4 GB of free RAM, or about 2 GB with *Search model precision* set
+  to `int8`. The first start downloads about 1.6 GB of models.
+- **A fixed IP address for Home Assistant.** Set a DHCP reservation for it.
+  Protect remembers the address it adopted Keystone at.
+- **Free ports on the Home Assistant host.** Protect expects all of Keystone's
+  ports at a single address, so the add-on uses the host's network:
+
+  | Port | Used for |
+  | --- | --- |
+  | TCP 8080 | AI Key adoption and management |
+  | TCP 443 | AI Port adoption, only when the virtual AI Port is on |
+  | TCP 5432 | Find Anything search database (PostgreSQL over TLS) |
+  | TCP 8088 | Keystone's status dashboard |
+  | UDP 10001 | UniFi device discovery |
+
+  These add-ons use some of the same ports and can't run alongside Keystone on
+  the same host: **NGINX SSL proxy** (443), **PostgreSQL / TimescaleDB** (5432),
+  and the **UniFi Network Application** (8080 and UDP 10001). If a port is taken,
+  the log shows `address already in use`.
+
+## Installation
+
+1. Add this repository to Home Assistant: **Settings → Add-ons → Add-on Store →
+   ⋮ → Repositories**. Newer versions call this section **Apps**.
+2. Find **Keystone** in the store and select **Install**. Home Assistant builds the
+   add-on on your machine, which takes a few minutes.
+3. On the **Configuration** tab, set **UniFi Protect controller IP**. Also set
+   **Ollama URL** if you have an Ollama server.
+4. Start the add-on and watch the **Log** tab. The first start spends several
+   minutes downloading models.
+5. In UniFi Protect, open **UniFi Devices** and adopt the discovered **AI Key**.
+   If you turned on the virtual AI Port, adopt it too, then pair cameras with it.
+   The factory login is `ubnt` / `ubnt`, and Protect replaces it during adoption.
+
+## Configuration
+
+| Option | What it does |
+| --- | --- |
+| UniFi Protect controller IP | Your Protect console's IP address. Required. Only this address may log in to the search database. |
+| Ollama URL | Your Ollama server, for example `http://192.168.1.50:11434`. |
+| Vision model | A vision model installed in Ollama. The default is `qwen3.5:9b`. Use `qwen3.5:4b` on smaller machines. |
+| Virtual AI Port | Gives third-party ONVIF cameras Protect's smart detections. Uses port 443. |
+| Open dashboard to the network | Serves the status dashboard at `http://<home-assistant-ip>:8088`. The dashboard has no login, so it is off by default. |
+| Search model precision | `fp32` (the default) is the most accurate. `int8` needs about half the RAM. |
+| Send events to Home Assistant's MQTT broker | Publishes each event description to the Mosquitto add-on, if it is installed. |
+| Log level | How much Keystone writes to the log. |
+| Advertised IP address | Optional. Set it only if Home Assistant has more than one network and Protect can't reach Keystone. |
+
+### Everything else: `config.yaml`
+
+Keystone has many more settings, including face recognition, license plates,
+speech-to-text, and resource tuning. The first start writes them all to
+`config.yaml` in the add-on's config folder:
+
+```
+/addon_configs/<id>_keystone/config.yaml
+```
+
+You can open that folder with the **Samba share** add-on (the `addon_configs`
+share), **Studio Code Server**, or **SSH**. Restart the add-on after you edit the file.
+Options on the Configuration tab override the matching settings in `config.yaml`.
+Keystone's [README](https://github.com/seeARMS/keystone#readme) describes every setting.
+
+### Face recognition
+
+Turn on `faces.enabled: true` in `config.yaml`. Then put 5–10 clear photos of each
+person in their own folder:
+
+```
+/addon_configs/<id>_keystone/faces/<Person Name>/*.jpg
+```
+
+## Using events in Home Assistant
+
+With **Send events to Home Assistant's MQTT broker** on, Keystone publishes a JSON
+message to `keystone/events/<camera id>` for every event it describes. The message
+includes `description`, `tags`, `people`, and `cameraId`. For example, this
+automation sends each description as a notification:
+
+```yaml
+alias: Camera event descriptions
+triggers:
+  - trigger: mqtt
+    topic: keystone/events/#
+actions:
+  - action: notify.notify
+    data:
+      title: Camera event
+      message: "{{ trigger.payload_json.description }}"
+```
+
+## Backups
+
+Backups stop the add-on for a moment so the search database is saved consistently.
+Downloaded models are left out of backups. Keystone downloads them again after a restore.
+
+## Hardware acceleration
+
+This add-on runs Keystone's models on the CPU. Keystone's published image does not
+include Intel OpenVINO, so the iGPU is not used. Event descriptions run on your
+Ollama server, so they can use that machine's GPU.
+
+## Troubleshooting
+
+- **Protect doesn't find the AI Key:** check that Home Assistant and the Protect
+  console are on the same network, and that nothing else uses port 8080 or UDP 10001.
+- **The add-on stops right after starting:** read the log. The usual causes are
+  a port that's already in use or a missing controller IP.
+- **No event descriptions:** check that the Ollama URL is reachable from Home
+  Assistant and that the vision model is installed in Ollama.

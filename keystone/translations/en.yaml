@@ -1,0 +1,41 @@
+configuration:
+  controller_host:
+    name: UniFi Protect controller IP
+    description: >-
+      IP address of the UniFi console that runs Protect, for example 192.168.1.1.
+      Only this address may log in to Keystone's search database.
+  vision_base_url:
+    name: Ollama URL
+    description: >-
+      Ollama server that writes the event descriptions, for example
+      http://192.168.1.50:11434. Leave blank to set vision.base_url in config.yaml instead.
+  vision_model:
+    name: Vision model
+    description: A vision model installed in Ollama, such as qwen3.5:9b or qwen3.5:4b.
+  aiport_enabled:
+    name: Virtual AI Port
+    description: >-
+      Adds a virtual AI Port, so third-party ONVIF cameras in Protect get smart
+      detections. Uses port 443 on this host.
+  dashboard_on_lan:
+    name: Open dashboard to the network
+    description: >-
+      Serves Keystone's status dashboard on port 8088 to your whole network.
+      It has no login and shows recent events, so only turn this on for a trusted network.
+  clip_precision:
+    name: Search model precision
+    description: >-
+      fp32 is the most accurate and needs about 4 GB of RAM in total. int8 needs
+      about half that, with slightly less precise search on Intel and AMD CPUs.
+  mqtt_from_home_assistant:
+    name: Send events to Home Assistant's MQTT broker
+    description: >-
+      If the Mosquitto broker add-on is installed, publish each event's description
+      to the topic keystone/events/<camera>.
+  log_level:
+    name: Log level
+  advertise_ip:
+    name: Advertised IP address
+    description: >-
+      The address Keystone gives UniFi Protect. Leave blank to detect it automatically;
+      set it if this host has more than one network.

@@ -1,0 +1,172 @@
+#!/usr/local/bin/python3 -I
+"""Home Assistant add-on entrypoint for Keystone.
+
+Turns the add-on options the Supervisor writes to /data/options.json into Keystone's
+KEYSTONE_* environment variables, prepares /config (the add-on's config folder), then
+hands off to the image's own entrypoint, which starts PostgreSQL and Keystone.
+"""
+
+from __future__ import annotations
+
+import grp
+import json
+import os
+import pwd
+import socket
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+OPTIONS_FILE = Path("/data/options.json")
+CONFIG_DIR = Path("/config")
+CONFIG_FILE = CONFIG_DIR / "config.yaml"
+FACES_DIR = CONFIG_DIR / "faces"
+UPSTREAM_ENTRYPOINT = "/app/docker/aio-entrypoint.sh"
+PLACEHOLDER_OLLAMA = "192.0.2.20"
+
+
+def log(message: str) -> None:
+    print(f"[keystone-addon] {message}", flush=True)
+
+
+def load_options() -> dict:
+    try:
+        return json.loads(OPTIONS_FILE.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        log(f"{OPTIONS_FILE} not found; running with defaults.")
+        return {}
+
+
+def text(options: dict, key: str) -> str:
+    value = options.get(key)
+    return str(value).strip() if value is not None else ""
+
+
+def flag(value: object) -> str:
+    return "true" if value else "false"
+
+
+def supervisor_mqtt() -> dict | None:
+    """Return the MQTT broker Home Assistant provides (Mosquitto add-on), if any."""
+    token = os.environ.get("SUPERVISOR_TOKEN")
+    if not token:
+        return None
+    request = urllib.request.Request(
+        "http://supervisor/services/mqtt",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            data = json.load(response).get("data") or {}
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+    return data if data.get("host") else None
+
+
+def reachable(host: str, port: int) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=2):
+            return True
+    except OSError:
+        return False
+
+
+def mqtt_host(service: dict) -> str:
+    """Pick an address for the broker that works from the host network.
+
+    The Supervisor names the broker by its container hostname (core-mosquitto), which a
+    host-network add-on can't always resolve. Mosquitto publishes 1883 on the host by
+    default, so fall back to the host's own addresses.
+    """
+    port = int(service.get("port") or 1883)
+    candidates = [str(service["host"]), "127.0.0.1", "172.30.32.1"]
+    for host in candidates:
+        if reachable(host, port):
+            return host
+    # The broker may still be starting: keep its own name if it resolves here.
+    try:
+        socket.getaddrinfo(candidates[0], port)
+    except OSError:
+        return "127.0.0.1"
+    return candidates[0]
+
+
+def prepare_config_dir() -> None:
+    """Let the unprivileged keystone user read config.yaml and the face gallery.
+
+    Files edited through Samba, SSH or Studio Code Server can come back owned by root
+    with no group read, so permissions are put right on every start.
+    """
+    gid = grp.getgrnam("keystone").gr_gid
+    uid = pwd.getpwnam("keystone").pw_uid
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    os.chmod(CONFIG_DIR, os.stat(CONFIG_DIR).st_mode | 0o001)  # traverse only
+    if CONFIG_FILE.exists():
+        os.chown(CONFIG_FILE, 0, gid)
+        os.chmod(CONFIG_FILE, 0o640)
+    FACES_DIR.mkdir(mode=0o700, exist_ok=True)
+    for root, _dirs, files in os.walk(FACES_DIR):
+        os.chown(root, uid, gid, follow_symlinks=False)
+        for name in files:
+            os.chown(os.path.join(root, name), uid, gid, follow_symlinks=False)
+    os.chmod(FACES_DIR, 0o700)
+
+
+def main() -> None:
+    options = load_options()
+    env = os.environ.copy()
+
+    controller = text(options, "controller_host")
+    if not controller:
+        log("Set 'UniFi Protect controller IP' on the add-on's Configuration tab, then start it again.")
+        sys.exit(1)
+
+    env["KEYSTONE_CONTROLLER_HOST"] = controller
+    env["KEYSTONE_CONFIG"] = str(CONFIG_FILE)
+    env["KEYSTONE_FACES_GALLERY_DIR"] = str(FACES_DIR)
+    env["KEYSTONE_AIPORT_ENABLED"] = flag(options.get("aiport_enabled", False))
+    env["KEYSTONE_WEB_BIND_HOST"] = "0.0.0.0" if options.get("dashboard_on_lan") else "127.0.0.1"
+    env["KEYSTONE_EMBEDDINGS_QUANTIZATION"] = text(options, "clip_precision") or "fp32"
+    env["KEYSTONE_LOG_LEVEL"] = text(options, "log_level") or "INFO"
+
+    for key, var in (
+        ("vision_base_url", "KEYSTONE_VISION_BASE_URL"),
+        ("vision_model", "KEYSTONE_VISION_MODEL"),
+        ("advertise_ip", "KEYSTONE_DEVICE_ADVERTISE_IP"),
+    ):
+        value = text(options, key)
+        if value:
+            env[var] = value
+
+    if options.get("mqtt_from_home_assistant", True):
+        service = supervisor_mqtt()
+        if service:
+            host = mqtt_host(service)
+            env["KEYSTONE_MQTT_HOST"] = host
+            env["KEYSTONE_MQTT_PORT"] = str(service.get("port") or 1883)
+            if service.get("username"):
+                env["KEYSTONE_MQTT_USERNAME"] = str(service["username"])
+            if service.get("password"):
+                env["KEYSTONE_MQTT_PASSWORD"] = str(service["password"])
+            log(f"Publishing events to Home Assistant's MQTT broker at {host} (topic keystone/events/<camera>).")
+        else:
+            log("No MQTT broker found in Home Assistant; MQTT events are off unless config.yaml sets one.")
+
+    prepare_config_dir()
+
+    if not text(options, "vision_base_url"):
+        configured = CONFIG_FILE.read_text(encoding="utf-8") if CONFIG_FILE.exists() else ""
+        if not configured or PLACEHOLDER_OLLAMA in configured:
+            log(
+                "No Ollama URL set: event descriptions won't work until you set 'Ollama URL' "
+                "or vision.base_url in config.yaml. Search and detections still run."
+            )
+
+    log(f"Protect controller {controller}; dashboard on {env['KEYSTONE_WEB_BIND_HOST']}:8088; "
+        f"AI Port {'on' if env['KEYSTONE_AIPORT_ENABLED'] == 'true' else 'off'}.")
+    os.execve(UPSTREAM_ENTRYPOINT, [UPSTREAM_ENTRYPOINT], env)
+
+
+if __name__ == "__main__":
+    main()

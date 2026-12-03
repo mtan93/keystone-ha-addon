@@ -1,0 +1,46 @@
+name: Keystone
+version: "0.1.1"
+slug: keystone
+description: Virtual AI Key and AI Port for UniFi Protect, powered by local models
+url: https://github.com/kimelzy/keystone-ha-addon/tree/main/keystone
+arch:
+  - amd64
+  - aarch64
+homeassistant: "2023.11.0"
+stage: experimental
+# The image already runs tini as PID 1.
+init: false
+# UniFi Protect expects all of Keystone's ports (443, 8080, 5432, UDP 10001)
+# at a single LAN address, so the add-on shares the host's network.
+host_network: true
+timeout: 30
+# config.yaml and the face gallery live in /addon_configs/<id>_keystone.
+# (Supervisor 2026.07 renamed this type app_config; the old name works on every version.)
+map:
+  - addon_config:rw
+services:
+  - mqtt:want
+# Stop the add-on while backing up so the PostgreSQL files are consistent.
+backup: cold
+backup_exclude:
+  - state/models
+  - state/ov_cache
+webui: http://[HOST]:[PORT:8088]/
+options:
+  vision_base_url: ""
+  vision_model: qwen3.5:9b
+  aiport_enabled: false
+  dashboard_on_lan: false
+  clip_precision: fp32
+  mqtt_from_home_assistant: true
+  log_level: INFO
+schema:
+  controller_host: match(^\s*[0-9A-Fa-f.:]+\s*$)
+  vision_base_url: str?
+  vision_model: str
+  aiport_enabled: bool
+  dashboard_on_lan: bool
+  clip_precision: list(fp32|int8)
+  mqtt_from_home_assistant: bool
+  log_level: list(DEBUG|INFO|WARNING|ERROR)
+  advertise_ip: str?

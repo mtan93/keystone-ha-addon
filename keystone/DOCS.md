@@ -120,14 +120,15 @@ Downloaded models are left out of backups. Keystone downloads them again after a
 On Intel and AMD (x86-64) systems, the add-on includes Intel OpenVINO and the Intel GPU
 drivers, so Keystone can use the iGPU:
 
-- **Search, detection, faces and plates** run with OpenVINO, on the iGPU when there is one.
+- **Search, detection, faces and plates** run on the iGPU with OpenVINO.
 - **AI Port camera video** is decoded on the iGPU with VA-API.
 
 The drivers cover Intel iGPUs from 5th-gen Core (Broadwell) on, including Celeron and
 Pentium J and N chips. 5th–10th gen chips use Intel's legacy driver, which the add-on
 also installs.
 
-Keystone tries the GPU first and falls back to the CPU by itself. The log shows which it
+Keystone tries the GPU first and falls back to the CPU by itself. Without a usable iGPU,
+the models run on the CPU, as they would with the option off. The log shows which it
 uses. For example, `Hardware acceleration on: OpenVINO and VA-API video decoding on
 /dev/dri/renderD128` means the add-on found the GPU, and any `OpenVINO session init failed`
 warnings after that mean a model fell back to the CPU. Keystone's dashboard also shows

@@ -125,8 +125,9 @@ def grant_gpu_access() -> list[str]:
 def configure_acceleration(options: dict, env: dict) -> None:
     """Intel iGPU acceleration: OpenVINO for the models, VA-API for AI Port video decode.
 
-    Keystone tries the GPU first (OpenVINO device AUTO:GPU,CPU) and falls back to the CPU
-    by itself, so a GPU that doesn't work costs nothing but a log line.
+    With a GPU, Keystone tries it first (OpenVINO device AUTO:GPU,CPU) and falls back to the
+    CPU by itself, so a GPU that doesn't work costs a few log lines. Without one, the models
+    go straight to the CPU: OpenVINO refuses AUTO:GPU,CPU when no GPU is present.
     """
     if not options.get("hardware_acceleration", True):
         env["KEYSTONE_ACCEL_PROVIDER"] = "cpu"
@@ -137,14 +138,15 @@ def configure_acceleration(options: dict, env: dict) -> None:
         env["KEYSTONE_ACCEL_PROVIDER"] = "cpu"
         log("Hardware acceleration needs an Intel or AMD (x86-64) system; using the CPU.")
         return
-    env["KEYSTONE_ACCEL_PROVIDER"] = "auto"
     render_nodes = grant_gpu_access()
     if render_nodes:
+        env["KEYSTONE_ACCEL_PROVIDER"] = "auto"
         env["KEYSTONE_ACCEL_FFMPEG_HWACCEL"] = "auto"
         env["KEYSTONE_ACCEL_FFMPEG_DEVICE"] = render_nodes[0]
         log(f"Hardware acceleration on: OpenVINO and VA-API video decoding on {render_nodes[0]}.")
     else:
-        log("Hardware acceleration on, but no usable GPU was found in /dev/dri; OpenVINO runs on the CPU.")
+        env["KEYSTONE_ACCEL_PROVIDER"] = "cpu"
+        log("Hardware acceleration on, but no usable GPU was found in /dev/dri; using the CPU.")
 
 
 def prepare_config_dir() -> None:

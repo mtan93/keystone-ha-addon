@@ -71,16 +71,24 @@ jobs:
           sudo test -d config/faces
           sudo test -s data/postgres/PG_VERSION
 
-      - name: Check Keystone loads its search model with OpenVINO
+      - name: Check Keystone runs a model with OpenVINO
         run: |
-          # The first start downloads the models; the runner has no GPU, so OpenVINO uses the CPU.
-          for _ in $(seq 1 120); do
-            status=$(docker exec keystone python3 -c "import json, urllib.request; print(json.dumps(json.load(urllib.request.urlopen('http://127.0.0.1:8088/api/status', timeout=5))['acceleration']))" 2>/dev/null || true)
-            case "$status" in
-              *'"embeddingsVision": "OpenVINO'*) echo "$status"; exit 0 ;;
-              *'"embeddingsVision": "CPUExecutionProvider'*) echo "$status"; docker logs --tail 50 keystone; exit 1 ;;
-            esac
-            if ! docker top keystone >/dev/null 2>&1; then docker logs keystone; exit 1; fi
-            sleep 10
-          done
-          echo "$status"; docker logs --tail 80 keystone; exit 1
+          # Keystone's own AI Port detector model, loaded through Keystone's own session code.
+          # The runner has no GPU, so this uses OpenVINO's CPU device.
+          curl -sSfL -o yolox_tiny.onnx \
+            https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_tiny.onnx
+          docker run --rm -v "$PWD/yolox_tiny.onnx:/tmp/yolox_tiny.onnx:ro" \
+            --entrypoint python3 keystone-addon-test -c '
+          import numpy as np
+          from keystone.config import AccelerationConfig
+          from keystone.ort_runtime import create_onnx_session
+
+          session, provider = create_onnx_session(
+              "/tmp/yolox_tiny.onnx", acceleration=AccelerationConfig(openvino_device="CPU"), label="yolox_tiny")
+          print("Provider:", provider)
+          assert provider.startswith("OpenVINOExecutionProvider"), provider
+          model_input = session.get_inputs()[0]
+          shape = [d if isinstance(d, int) else 1 for d in model_input.shape]
+          outputs = session.run(None, {model_input.name: np.zeros(shape, dtype=np.float32)})
+          print("Inference OK, output shape:", outputs[0].shape)
+          '

@@ -13,11 +13,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: frenck/action-app-linter@v3.0.0
+      # Latest release. v3 (unreleased) also warns that addon_config is renamed
+      # app_config; it is kept on purpose, because app_config needs Supervisor 2026.07+.
+      - uses: frenck/action-app-linter@v2.21.3
         with:
           path: ./keystone
-          # addon_config is kept on purpose: app_config needs Supervisor 2026.07+.
-          ignore: deprecated-map-type
 
   build:
     name: Build and start

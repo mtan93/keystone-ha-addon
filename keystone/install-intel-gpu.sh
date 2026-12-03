@@ -12,43 +12,52 @@ fi
 
 # ONNX Runtime with the OpenVINO execution provider. The wheel bundles OpenVINO 2025.4 and
 # replaces the CPU-only onnxruntime (both install the same Python module).
-ORT_OPENVINO_VERSION=1.24.1
-
-# Intel's last OpenCL driver for Gen8-Gen11 iGPUs (Broadwell to Ice Lake: most 6th-10th gen
-# Core chips, and Celeron/Pentium J and N up to Jasper Lake). Debian 13 packages only the
-# driver for Gen12 and newer. Checksums: the driver's is from Intel's release notes; Intel
-# publishes none for the compiler, so these were computed from the release downloads.
-NEO_LEGACY=24.35.30872.36
-IGC_LEGACY=1.0.17537.24
-NEO_URL="https://github.com/intel/compute-runtime/releases/download/${NEO_LEGACY}"
-IGC_URL="https://github.com/intel/intel-graphics-compiler/releases/download/igc-${IGC_LEGACY}"
-
 pip uninstall -y onnxruntime
-pip install --no-cache-dir "onnxruntime-openvino==${ORT_OPENVINO_VERSION}"
+pip install --no-cache-dir "onnxruntime-openvino==1.24.1"
 
-# OpenCL for OpenVINO's GPU plugin, and VA-API for decoding AI Port camera video
-# (iHD for Broadwell and newer, i965 for older chips).
+# VA-API drivers for decoding AI Port camera video: iHD for Broadwell and newer, i965 for
+# older chips. ocl-icd-libopencl1 is the OpenCL loader that OpenVINO's GPU plugin uses.
 apt-get update
 apt-get install -y --no-install-recommends \
-    intel-opencl-icd ocl-icd-libopencl1 intel-media-va-driver i965-va-driver
+    ocl-icd-libopencl1 intel-media-va-driver i965-va-driver
 
+# Intel's OpenCL drivers, which Debian 13 doesn't package. Two are needed:
+# - compute-runtime 26.44 (with graphics compiler 2.43) for Gen12 and newer iGPUs:
+#   11th-gen Core, N100/N-series and later.
+# - compute-runtime 24.35 legacy1 (with graphics compiler 1.0) for Gen8-Gen11: most
+#   5th-10th gen Core chips, and Celeron/Pentium J and N up to Jasper Lake.
+# They install side by side (separate libraries and ICD files), and the OpenCL loader gives
+# each GPU to the driver that supports it. Checksums come from Intel's release notes and
+# .sum files, except the legacy compiler's: Intel publishes none for it, so those were
+# computed from the release downloads.
 mkdir -p /tmp/neo
 cd /tmp/neo
-python3 - "$IGC_URL" "$IGC_LEGACY" "$NEO_URL" "$NEO_LEGACY" <<'EOF'
+python3 - <<'EOF'
 import hashlib
 import sys
 import urllib.request
 
-igc_url, igc, neo_url, neo = sys.argv[1:5]
-files = {
-    f"{igc_url}/intel-igc-core_{igc}_amd64.deb":
-        "c1e1ecdfe2064c047c552651cfdcdafc504f2033afafba65654338b880048b67",
-    f"{igc_url}/intel-igc-opencl_{igc}_amd64.deb":
-        "dd016400f87fa2b6a9fa9fbcca7eb4a2629174a29de679709f9bec5cede88b0e",
-    f"{neo_url}/intel-opencl-icd-legacy1_{neo}_amd64.deb":
+NEO = "https://github.com/intel/compute-runtime/releases/download"
+IGC = "https://github.com/intel/intel-graphics-compiler/releases/download"
+FILES = {
+    # Gen12 and newer
+    f"{NEO}/26.44.40734.8/intel-opencl-icd_26.44.40734.8-0_amd64.deb":
+        "9d54a23957cb695a9602d389e70d124b3734331a732e7e20074bb6894e221d22",
+    f"{NEO}/26.44.40734.8/libigdgmm12_22.10.2_amd64.deb":
+        "053fceadb84a1d2f9a30a0d1bc9b16424b3f1a90cc49900fcd80aadcf25c8a4d",
+    f"{IGC}/v2.43.9/intel-igc-core-2_2.43.9+23453_amd64.deb":
+        "552916f771d8ec69a04e88f7c5a760f29c9cb2302dbf721ebde2144eae94817f",
+    f"{IGC}/v2.43.9/intel-igc-opencl-2_2.43.9+23453_amd64.deb":
+        "aec09bf2e1f30f6bfb79597a42b3f7d9935c5835c5cfbf863f28ceff48fc88d6",
+    # Gen8 to Gen11 (legacy1)
+    f"{NEO}/24.35.30872.36/intel-opencl-icd-legacy1_24.35.30872.36_amd64.deb":
         "bbe71e4f414259e06a10cde72c29a2bd78d41b2bb2f6f8463b1806797fe66e85",
+    f"{IGC}/igc-1.0.17537.24/intel-igc-core_1.0.17537.24_amd64.deb":
+        "c1e1ecdfe2064c047c552651cfdcdafc504f2033afafba65654338b880048b67",
+    f"{IGC}/igc-1.0.17537.24/intel-igc-opencl_1.0.17537.24_amd64.deb":
+        "dd016400f87fa2b6a9fa9fbcca7eb4a2629174a29de679709f9bec5cede88b0e",
 }
-for url, expected in files.items():
+for url, expected in FILES.items():
     name = url.rsplit("/", 1)[1]
     with urllib.request.urlopen(url, timeout=600) as response:
         data = response.read()
@@ -60,8 +69,6 @@ for url, expected in files.items():
     print(f"Downloaded {name}")
 EOF
 
-# The legacy driver sits beside Debian's (its own library and ICD file, compiler in
-# /usr/local/lib), and the OpenCL loader gives each GPU to the driver that supports it.
 apt-get install -y --no-install-recommends ./*.deb
 ldconfig
 

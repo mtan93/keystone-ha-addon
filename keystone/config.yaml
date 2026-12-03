@@ -2,7 +2,7 @@ name: Keystone
 version: "0.1.1"
 slug: keystone
 description: Virtual AI Key and AI Port for UniFi Protect, powered by local models
-url: https://github.com/kimelzy/keystone-ha-addon/tree/main/keystone
+url: https://github.com/mtan93/keystone-ha-addon/tree/main/keystone
 arch:
   - amd64
   - aarch64

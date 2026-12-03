@@ -11,7 +11,7 @@ a free virtual AI Key and AI Port for UniFi Protect.
    this section **Apps**. Open the **⋮** menu, choose **Repositories**, and add:
 
    ```
-   https://github.com/kimelzy/keystone-ha-addon
+   https://github.com/mtan93/keystone-ha-addon
    ```
 
    Or select the button above.
@@ -41,4 +41,4 @@ Apache-2.0, the same as Keystone. Keystone and its icon are by
 Home Assistant. Keystone is an unofficial project and is not affiliated with Ubiquiti Inc.
 
 [repo-badge]: https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg
-[repo-link]: https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fkimelzy%2Fkeystone-ha-addon
+[repo-link]: https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmtan93%2Fkeystone-ha-addon

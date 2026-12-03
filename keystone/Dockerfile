@@ -5,7 +5,7 @@
 FROM ghcr.io/seearms/keystone-aio:0.1.1
 
 LABEL org.opencontainers.image.title="Keystone Home Assistant add-on" \
-      org.opencontainers.image.source="https://github.com/kimelzy/keystone-ha-addon" \
+      org.opencontainers.image.source="https://github.com/mtan93/keystone-ha-addon" \
       org.opencontainers.image.licenses="Apache-2.0"
 
 COPY ha-entrypoint.py /usr/local/bin/ha-entrypoint

@@ -8,6 +8,10 @@ LABEL org.opencontainers.image.title="Keystone Home Assistant add-on" \
       org.opencontainers.image.source="https://github.com/mtan93/keystone-ha-addon" \
       org.opencontainers.image.licenses="Apache-2.0"
 
+# Intel iGPU acceleration (amd64 only): OpenVINO, OpenCL and VA-API drivers.
+COPY install-intel-gpu.sh /tmp/install-intel-gpu.sh
+RUN sh /tmp/install-intel-gpu.sh && rm /tmp/install-intel-gpu.sh
+
 COPY ha-entrypoint.py /usr/local/bin/ha-entrypoint
 RUN chmod 0755 /usr/local/bin/ha-entrypoint
 

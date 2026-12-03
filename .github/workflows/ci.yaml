@@ -28,13 +28,29 @@ jobs:
       - name: Build the add-on image
         run: docker build -t keystone-addon-test ./keystone
 
+      - name: Check the Intel GPU support in the image
+        run: |
+          docker run --rm --entrypoint sh keystone-addon-test -euc '
+            python3 -c "import onnxruntime as ort; p = ort.get_available_providers(); print(p); assert \"OpenVINOExecutionProvider\" in p"
+            ls -l /etc/OpenCL/vendors
+            for lib in /usr/lib/x86_64-linux-gnu/intel-opencl/libigdrcl.so \
+                       /usr/lib/x86_64-linux-gnu/intel-opencl/libigdrcl_legacy1.so \
+                       /usr/local/lib/libigc.so.1 /usr/local/lib/libigdfcl.so.1 \
+                       /usr/lib/x86_64-linux-gnu/dri/iHD_drv_video.so \
+                       /usr/lib/x86_64-linux-gnu/dri/i965_drv_video.so; do
+              test -f "$lib"
+              if ldd "$lib" | grep "not found"; then echo "$lib is missing libraries"; exit 1; fi
+              echo "ok: $lib"
+            done
+          '
+
       - name: Start it the way Home Assistant does
         run: |
           mkdir -p data config
           cat > data/options.json <<'JSON'
           {"controller_host": "192.0.2.1", "vision_base_url": "", "vision_model": "qwen3.5:9b",
            "aiport_enabled": true, "dashboard_on_lan": false, "clip_precision": "int8",
-           "mqtt_from_home_assistant": true, "log_level": "INFO"}
+           "hardware_acceleration": true, "mqtt_from_home_assistant": true, "log_level": "INFO"}
           JSON
           docker run -d --name keystone -v "$PWD/data:/data" -v "$PWD/config:/config" keystone-addon-test
           for _ in $(seq 1 60); do
@@ -54,3 +70,17 @@ jobs:
           sudo test -f config/config.yaml
           sudo test -d config/faces
           sudo test -s data/postgres/PG_VERSION
+
+      - name: Check Keystone loads its search model with OpenVINO
+        run: |
+          # The first start downloads the models; the runner has no GPU, so OpenVINO uses the CPU.
+          for _ in $(seq 1 120); do
+            status=$(docker exec keystone python3 -c "import json, urllib.request; print(json.dumps(json.load(urllib.request.urlopen('http://127.0.0.1:8088/api/status', timeout=5))['acceleration']))" 2>/dev/null || true)
+            case "$status" in
+              *'"embeddingsVision": "OpenVINO'*) echo "$status"; exit 0 ;;
+              *'"embeddingsVision": "CPUExecutionProvider'*) echo "$status"; docker logs --tail 50 keystone; exit 1 ;;
+            esac
+            if ! docker top keystone >/dev/null 2>&1; then docker logs keystone; exit 1; fi
+            sleep 10
+          done
+          echo "$status"; docker logs --tail 80 keystone; exit 1

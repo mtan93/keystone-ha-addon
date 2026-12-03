@@ -62,6 +62,7 @@ The image includes the PostgreSQL search database that Protect uses for Find Any
 | Virtual AI Port | On by default. Gives third-party ONVIF cameras Protect's smart detections. Uses port 443. The AI Key is always on. |
 | Open dashboard to the network | Serves the status dashboard at `http://<home-assistant-ip>:8088`. The dashboard has no login, so it is off by default. |
 | Search model precision | `fp32` (the default) is the most accurate. `int8` needs about half the RAM. |
+| Intel GPU acceleration | On by default. Runs Keystone's models on the Intel iGPU and decodes AI Port video on it. See [Hardware acceleration](#hardware-acceleration). |
 | Send events to Home Assistant's MQTT broker | Publishes each event description to the Mosquitto add-on, if it is installed. |
 | Log level | How much Keystone writes to the log. |
 | Advertised IP address | Optional. Set it only if Home Assistant has more than one network and Protect can't reach Keystone. |
@@ -116,9 +117,32 @@ Downloaded models are left out of backups. Keystone downloads them again after a
 
 ## Hardware acceleration
 
-This add-on runs Keystone's models on the CPU. Keystone's published image does not
-include Intel OpenVINO, so the iGPU is not used. Event descriptions run on your
-Ollama server, so they can use that machine's GPU.
+On Intel and AMD (x86-64) systems, the add-on includes Intel OpenVINO and the Intel GPU
+drivers, so Keystone can use the iGPU:
+
+- **Search, detection, faces and plates** run with OpenVINO, on the iGPU when there is one.
+- **AI Port camera video** is decoded on the iGPU with VA-API.
+
+The drivers cover Intel iGPUs from 5th-gen Core (Broadwell) on, including Celeron and
+Pentium J and N chips. 5th–10th gen chips use Intel's legacy driver, which the add-on
+also installs.
+
+Keystone tries the GPU first and falls back to the CPU by itself. The log shows which it
+uses. For example, `Hardware acceleration on: OpenVINO and VA-API video decoding on
+/dev/dri/renderD128` means the add-on found the GPU, and any `OpenVINO session init failed`
+warnings after that mean a model fell back to the CPU. Keystone's dashboard also shows
+the accelerator in use.
+
+The first start on the GPU takes longer while OpenVINO compiles the models; it keeps the
+results for later starts. If the GPU stops responding, Keystone exits so it can restart
+with a fresh GPU connection. Turn on **Watchdog** on the add-on's Info tab so Home
+Assistant restarts it. After 3 GPU failures in 30 minutes, Keystone stays on the CPU.
+
+Turn off **Intel GPU acceleration** to run everything on the CPU. Finer settings, such as
+the OpenVINO device, are under `acceleration:` in `config.yaml`.
+
+Google Coral accelerators are not supported. Event descriptions run on your Ollama server,
+so they use that machine's GPU.
 
 ## Troubleshooting
 

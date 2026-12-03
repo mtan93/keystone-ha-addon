@@ -27,6 +27,11 @@ configuration:
     description: >-
       fp32 is the most accurate and needs about 4 GB of RAM in total. int8 needs
       about half that, with slightly less precise search on Intel and AMD CPUs.
+  hardware_acceleration:
+    name: Intel GPU acceleration
+    description: >-
+      Runs Keystone's models on the Intel iGPU with OpenVINO and decodes AI Port video
+      with VA-API. Falls back to the CPU by itself. Intel and AMD systems only.
   mqtt_from_home_assistant:
     name: Send events to Home Assistant's MQTT broker
     description: >-

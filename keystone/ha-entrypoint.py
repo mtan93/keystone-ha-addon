@@ -11,8 +11,10 @@ from __future__ import annotations
 import grp
 import json
 import os
+import platform
 import pwd
 import socket
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -24,6 +26,7 @@ CONFIG_FILE = CONFIG_DIR / "config.yaml"
 FACES_DIR = CONFIG_DIR / "faces"
 UPSTREAM_ENTRYPOINT = "/app/docker/aio-entrypoint.sh"
 PLACEHOLDER_OLLAMA = "192.0.2.20"
+DRI_DIR = Path("/dev/dri")
 
 
 def log(message: str) -> None:
@@ -92,6 +95,58 @@ def mqtt_host(service: dict) -> str:
     return candidates[0]
 
 
+def grant_gpu_access() -> list[str]:
+    """Let the keystone user open the GPU device nodes Home Assistant passes in.
+
+    The nodes keep the host's group ID (render or video), which usually has no name in
+    the image. Give that ID a group and add keystone to it; the image's entrypoint starts
+    Keystone with --init-groups, which picks the group up. Returns the render nodes.
+    """
+    render_nodes = []
+    for node in sorted(DRI_DIR.glob("renderD*")) + sorted(DRI_DIR.glob("card*")):
+        info = node.stat()
+        if info.st_gid == 0:
+            if info.st_mode & 0o006 != 0o006:
+                log(f"{node} belongs to the root group, so Keystone can't open it.")
+                continue
+        else:
+            try:
+                group = grp.getgrgid(info.st_gid)
+            except KeyError:
+                subprocess.run(["groupadd", "--gid", str(info.st_gid), f"hostgpu{info.st_gid}"], check=True)
+                group = grp.getgrgid(info.st_gid)
+            if "keystone" not in group.gr_mem:
+                subprocess.run(["usermod", "--append", "--groups", group.gr_name, "keystone"], check=True)
+        if node.name.startswith("renderD"):
+            render_nodes.append(str(node))
+    return render_nodes
+
+
+def configure_acceleration(options: dict, env: dict) -> None:
+    """Intel iGPU acceleration: OpenVINO for the models, VA-API for AI Port video decode.
+
+    Keystone tries the GPU first (OpenVINO device AUTO:GPU,CPU) and falls back to the CPU
+    by itself, so a GPU that doesn't work costs nothing but a log line.
+    """
+    if not options.get("hardware_acceleration", True):
+        env["KEYSTONE_ACCEL_PROVIDER"] = "cpu"
+        env["KEYSTONE_ACCEL_FFMPEG_HWACCEL"] = "none"
+        log("Hardware acceleration off: models and video decoding run on the CPU.")
+        return
+    if platform.machine() != "x86_64":
+        env["KEYSTONE_ACCEL_PROVIDER"] = "cpu"
+        log("Hardware acceleration needs an Intel or AMD (x86-64) system; using the CPU.")
+        return
+    env["KEYSTONE_ACCEL_PROVIDER"] = "auto"
+    render_nodes = grant_gpu_access()
+    if render_nodes:
+        env["KEYSTONE_ACCEL_FFMPEG_HWACCEL"] = "auto"
+        env["KEYSTONE_ACCEL_FFMPEG_DEVICE"] = render_nodes[0]
+        log(f"Hardware acceleration on: OpenVINO and VA-API video decoding on {render_nodes[0]}.")
+    else:
+        log("Hardware acceleration on, but no usable GPU was found in /dev/dri; OpenVINO runs on the CPU.")
+
+
 def prepare_config_dir() -> None:
     """Let the unprivileged keystone user read config.yaml and the face gallery.
 
@@ -153,6 +208,7 @@ def main() -> None:
         else:
             log("No MQTT broker found in Home Assistant; MQTT events are off unless config.yaml sets one.")
 
+    configure_acceleration(options, env)
     prepare_config_dir()
 
     if not text(options, "vision_base_url"):

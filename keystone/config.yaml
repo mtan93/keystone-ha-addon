@@ -1,5 +1,5 @@
 name: Keystone
-version: "0.1.1"
+version: "0.1.1.1"
 slug: keystone
 description: Virtual AI Key and AI Port for UniFi Protect, powered by local models
 url: https://github.com/mtan93/keystone-ha-addon/tree/main/keystone
@@ -20,6 +20,10 @@ map:
   - addon_config:rw
 services:
   - mqtt:want
+# The Intel iGPU, for OpenVINO and VA-API. Devices a machine doesn't have are skipped.
+devices:
+  - /dev/dri/renderD128
+  - /dev/dri/card0
 # Stop the add-on while backing up so the PostgreSQL files are consistent.
 backup: cold
 backup_exclude:
@@ -32,6 +36,7 @@ options:
   aiport_enabled: true
   dashboard_on_lan: false
   clip_precision: fp32
+  hardware_acceleration: true
   mqtt_from_home_assistant: true
   log_level: INFO
 schema:
@@ -41,6 +46,7 @@ schema:
   aiport_enabled: bool
   dashboard_on_lan: bool
   clip_precision: list(fp32|int8)
+  hardware_acceleration: bool
   mqtt_from_home_assistant: bool
   log_level: list(DEBUG|INFO|WARNING|ERROR)
   advertise_ip: str?

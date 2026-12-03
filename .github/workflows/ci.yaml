@@ -70,6 +70,8 @@ jobs:
           sudo test -f config/config.yaml
           sudo test -d config/faces
           sudo test -s data/postgres/PG_VERSION
+          # The options above predate these features, so they must default to on.
+          docker logs keystone 2>&1 | grep -F "Face recognition on; number plates on; face enhancement gfpgan."
 
       - name: Check Keystone runs a model with OpenVINO
         run: |

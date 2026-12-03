@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1.3
+
+- Face recognition, license plate recognition and face enhancement are on by default,
+  with new options for each: **Face recognition**, **License plate recognition** and
+  **Face enhancement** (`gfpgan`, `pillow` or `off`). They feed Protect's own Faces,
+  Known Vehicles and Enhance Face features.
+
 ## 0.1.1.2
 
 - Uses less memory at startup with Intel GPU acceleration: the models go to OpenVINO's

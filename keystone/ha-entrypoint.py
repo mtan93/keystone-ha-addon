@@ -218,6 +218,12 @@ def main() -> None:
     env["KEYSTONE_CONFIG"] = str(CONFIG_FILE)
     env["KEYSTONE_FACES_GALLERY_DIR"] = str(FACES_DIR)
     env["KEYSTONE_AIPORT_ENABLED"] = flag(options.get("aiport_enabled", True))
+    env["KEYSTONE_FACES_ENABLED"] = flag(options.get("face_recognition", True))
+    env["KEYSTONE_LPR_ENABLED"] = flag(options.get("license_plates", True))
+    enhancement = text(options, "face_enhancement") or "gfpgan"
+    env["KEYSTONE_ENHANCE_ENABLED"] = flag(enhancement != "off")
+    if enhancement != "off":
+        env["KEYSTONE_ENHANCE_BACKEND"] = enhancement
     env["KEYSTONE_WEB_BIND_HOST"] = "0.0.0.0" if options.get("dashboard_on_lan") else "127.0.0.1"
     env["KEYSTONE_EMBEDDINGS_QUANTIZATION"] = text(options, "clip_precision") or "fp32"
     env["KEYSTONE_LOG_LEVEL"] = text(options, "log_level") or "INFO"
@@ -265,6 +271,9 @@ def main() -> None:
 
     log(f"Protect controller {controller}; dashboard on {env['KEYSTONE_WEB_BIND_HOST']}:8088; "
         f"AI Port {'on' if env['KEYSTONE_AIPORT_ENABLED'] == 'true' else 'off'}.")
+    log(f"Face recognition {'on' if env['KEYSTONE_FACES_ENABLED'] == 'true' else 'off'}; "
+        f"number plates {'on' if env['KEYSTONE_LPR_ENABLED'] == 'true' else 'off'}; "
+        f"face enhancement {enhancement}.")
     os.execve(UPSTREAM_ENTRYPOINT, [UPSTREAM_ENTRYPOINT], env)
 
 

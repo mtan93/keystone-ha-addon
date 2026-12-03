@@ -1,5 +1,5 @@
 name: Keystone
-version: "0.1.1.2"
+version: "0.1.1.3"
 slug: keystone
 description: Virtual AI Key and AI Port for UniFi Protect, powered by local models
 url: https://github.com/mtan93/keystone-ha-addon/tree/main/keystone
@@ -34,6 +34,9 @@ options:
   vision_base_url: ""
   vision_model: qwen3.5:9b
   aiport_enabled: true
+  face_recognition: true
+  license_plates: true
+  face_enhancement: gfpgan
   dashboard_on_lan: false
   clip_precision: fp32
   hardware_acceleration: true
@@ -44,6 +47,10 @@ schema:
   vision_base_url: str?
   vision_model: str
   aiport_enabled: bool
+  # Optional so a Configuration tab opened before an update can still be saved.
+  face_recognition: bool?
+  license_plates: bool?
+  face_enhancement: list(gfpgan|pillow|off)?
   dashboard_on_lan: bool
   clip_precision: list(fp32|int8)
   hardware_acceleration: bool

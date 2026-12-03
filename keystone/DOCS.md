@@ -20,7 +20,9 @@ The image includes the PostgreSQL search database that Protect uses for Find Any
   Search and smart detections work without it.
 - **Memory:** about 4 GB of free RAM, or about 2 GB with *Search model precision* set
   to `int8`. On an 8 GB machine, use `int8`: Home Assistant and its other add-ons
-  usually leave too little for `fp32`. The first start downloads about 1.6 GB of models.
+  usually leave too little for `fp32`. Face recognition and license plates add about
+  0.5 GB, and *gfpgan* face enhancement about 340 MB while it is working. The first
+  start downloads about 1.6 GB of models.
 - **A fixed IP address for Home Assistant.** Set a DHCP reservation for it.
   Protect remembers the address it adopted Keystone at.
 - **Free ports on the Home Assistant host.** Protect expects all of Keystone's
@@ -61,6 +63,9 @@ The image includes the PostgreSQL search database that Protect uses for Find Any
 | Ollama URL | Your Ollama server, for example `http://192.168.1.50:11434`. |
 | Vision model | A vision model installed in Ollama. The default is `qwen3.5:9b`. Use `qwen3.5:4b` on smaller machines. |
 | Virtual AI Port | On by default. Gives third-party ONVIF cameras Protect's smart detections. Uses port 443. The AI Key is always on. |
+| Face recognition | On by default. Protect's face recognition for G4/G5 and AI Port cameras, and names from the faces folder. See [Face recognition](#face-recognition). |
+| License plate recognition | On by default. Reads plates locally for Protect's Known Vehicles. See [License plates](#license-plates). |
+| Face enhancement | `gfpgan` (the default) restores faces when Protect asks; `pillow` only sharpens and uses almost no RAM; `off` turns it off. See [Face enhancement](#face-enhancement). |
 | Open dashboard to the network | Serves the status dashboard at `http://<home-assistant-ip>:8088`. The dashboard has no login, so it is off by default. |
 | Search model precision | `fp32` (the default) is the most accurate. `int8` needs about half the RAM. |
 | Intel GPU acceleration | On by default. Runs Keystone's models on the Intel iGPU and decodes AI Port video on it. See [Hardware acceleration](#hardware-acceleration). |
@@ -70,8 +75,8 @@ The image includes the PostgreSQL search database that Protect uses for Find Any
 
 ### Everything else: `config.yaml`
 
-Keystone has many more settings, including face recognition, license plates,
-speech-to-text, and resource tuning. The first start writes them all to
+Keystone has many more settings, including recognition thresholds, speech-to-text,
+and resource tuning. The first start writes them all to
 `config.yaml` in the add-on's config folder:
 
 ```
@@ -85,12 +90,40 @@ Keystone's [README](https://github.com/seeARMS/keystone#readme) describes every 
 
 ### Face recognition
 
-Turn on `faces.enabled: true` in `config.yaml`. Then put 5–10 clear photos of each
-person in their own folder:
+On by default. It gives Protect its own face recognition, so faces appear under
+**Faces** and **Known Faces** in Protect, and you name people there:
+
+- **G4/G5 cameras:** turn on *Legacy Camera Enhancement → Face Recognition* for the
+  camera in Protect.
+- **Cameras paired with the AI Port:** turn on *Face* detection for the camera.
+
+To have Keystone also name people in its event descriptions, put 5–10 clear photos of
+each person in their own folder, then restart the add-on:
 
 ```
 /addon_configs/<id>_keystone/faces/<Person Name>/*.jpg
 ```
+
+The face models (InsightFace) are downloaded on first start and are licensed for
+non-commercial use only.
+
+### License plates
+
+On by default. Keystone reads plates locally and gives them to Protect, which files
+them under **Known Vehicles**:
+
+- **G4/G5 cameras:** turn on *Legacy Camera Enhancement → License Plate Recognition*.
+- **Cameras paired with the AI Port:** turn on *License Plate* detection for the camera.
+
+The models are about 25 MB.
+
+### Face enhancement
+
+Keystone answers Protect's **Enhance Face** requests. With `gfpgan` it restores the face
+with GFPGAN, which takes about a second per face on the CPU. The 340 MB model downloads
+the first time Protect asks, and unloads after 5 idle minutes. If it can't load, Keystone
+uses `pillow` instead, which only upscales and sharpens. On a machine short of memory,
+choose `pillow`.
 
 ## Using events in Home Assistant
 

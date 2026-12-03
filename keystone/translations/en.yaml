@@ -17,6 +17,23 @@ configuration:
     description: >-
       On by default. Adds a virtual AI Port, so third-party ONVIF cameras in Protect
       get smart detections. Uses port 443 on this host. The AI Key is always on.
+  face_recognition:
+    name: Face recognition
+    description: >-
+      On by default. Gives Protect face recognition (Faces and Known Faces) for G4/G5
+      cameras and AI Port cameras, and names people from the faces folder in descriptions.
+      Adds about 0.5 GB of RAM.
+  license_plates:
+    name: License plate recognition
+    description: >-
+      On by default. Reads number plates locally and gives them to Protect, which lists
+      them under Known Vehicles. Works for G4/G5 cameras and AI Port cameras.
+  face_enhancement:
+    name: Face enhancement
+    description: >-
+      Answers Protect's Enhance Face requests. gfpgan (the default) restores faces with
+      a 340 MB model, about 1 second per face, and unloads it after 5 idle minutes.
+      pillow only sharpens, with no download and almost no RAM. off turns it off.
   dashboard_on_lan:
     name: Open dashboard to the network
     description: >-

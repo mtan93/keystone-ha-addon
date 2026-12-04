@@ -76,7 +76,8 @@ jobs:
           # Frame size is written into config.yaml, keeping the line's comment and the rest of the file.
           sudo grep -E '^  max_image_side: 640$' config/config.yaml
           sudo grep -E '^  frame_layout: separate +# ' config/config.yaml
-          docker logs keystone 2>&1 | grep -F "Event descriptions: 1 frame of at most 640 px, 300 s timeout, model kept loaded 5m."
+          # No Ollama URL, so descriptions are off.
+          docker logs keystone 2>&1 | grep -F "Event descriptions off: set 'Ollama URL' to turn them on."
           docker logs keystone 2>&1 | grep -F "Speech to text on with whisper-base, language detected automatically."
 
       - name: Check Keystone applied the options
@@ -90,6 +91,7 @@ jobs:
           print("stt:", status["stt"], "vision:", status["vision"])
           assert status["stt"]["enabled"] is True, status["stt"]
           assert status["vision"]["maxFrames"] == 1, status["vision"]
+          assert status["vision"]["provider"] == "disabled", status["vision"]
           '; then exit 0; fi
             sleep 5
           done

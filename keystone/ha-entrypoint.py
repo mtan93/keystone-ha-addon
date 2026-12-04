@@ -34,6 +34,8 @@ MEMINFO = Path("/proc/meminfo")
 # Keystone's shipped default, which the image copies into config.yaml on first start.
 DEFAULT_OPENVINO_DEVICE = "AUTO:GPU,CPU"
 LOW_MEMORY_GB = 12
+# Keystone's fixed time limit for a live event (recognizeKeyFrames), description included.
+JOB_BUDGET_S = 120
 
 
 def log(message: str) -> None:
@@ -345,9 +347,11 @@ def main() -> None:
         else:
             log("No MQTT broker found in Home Assistant; MQTT events are off unless config.yaml sets one.")
 
-    # Ollama request settings. A slow Ollama server (a mini PC's CPU or iGPU) needs a longer
-    # timeout and fewer, smaller frames per event.
-    env["KEYSTONE_VISION_TIMEOUT"] = str(number(options, "vision_timeout", 300))
+    # Ollama request settings. Keystone gives each live event JOB_BUDGET_S in total, from
+    # Protect's request to its answer, so the description has to arrive well within that.
+    # A slow Ollama server needs fewer, smaller frames per event.
+    timeout = number(options, "vision_timeout", 100)
+    env["KEYSTONE_VISION_TIMEOUT"] = str(timeout)
     env["KEYSTONE_VISION_MAX_FRAMES"] = str(number(options, "vision_max_frames", 3))
     env["KEYSTONE_VISION_KEEP_ALIVE"] = text(options, "vision_keep_alive") or "5m"
     max_image_side = number(options, "vision_max_image_side", 960)
@@ -363,17 +367,22 @@ def main() -> None:
             "models (status 137), set 'Search model precision' to int8."
         )
 
-    if not text(options, "vision_base_url"):
-        configured = CONFIG_FILE.read_text(encoding="utf-8") if CONFIG_FILE.exists() else ""
-        if not configured or PLACEHOLDER_OLLAMA in configured:
-            log(
-                "No Ollama URL set: event descriptions won't work until you set 'Ollama URL' "
-                "or vision.base_url in config.yaml. Search and detections still run."
-            )
-
-    frames = env["KEYSTONE_VISION_MAX_FRAMES"]
-    log(f"Event descriptions: {frames} frame{'' if frames == '1' else 's'} of at most {max_image_side} px, "
-        f"{env['KEYSTONE_VISION_TIMEOUT']} s timeout, model kept loaded {env['KEYSTONE_VISION_KEEP_ALIVE']}.")
+    # With no Ollama server anywhere, turn descriptions off rather than leave Keystone sending
+    # each event to the example's placeholder address until the event's time runs out.
+    base_url = configured_setting("vision", "base_url")
+    provider = (configured_setting("vision", "provider") or "ollama").lower()
+    if (not text(options, "vision_base_url") and provider == "ollama"
+            and base_url is not None and (not base_url or PLACEHOLDER_OLLAMA in base_url)):
+        env["KEYSTONE_VISION_PROVIDER"] = "disabled"
+        log("Event descriptions off: set 'Ollama URL' to turn them on. "
+            "Search, detections, faces and number plates still run.")
+    else:
+        frames = env["KEYSTONE_VISION_MAX_FRAMES"]
+        log(f"Event descriptions: {frames} frame{'' if frames == '1' else 's'} of at most {max_image_side} px, "
+            f"{timeout} s timeout, model kept loaded {env['KEYSTONE_VISION_KEEP_ALIVE']}.")
+        if timeout > JOB_BUDGET_S - 10:
+            log(f"Keystone gives each event {JOB_BUDGET_S} s in total, so an Ollama timeout over "
+                f"{JOB_BUDGET_S - 10} s has no effect. If Ollama takes longer, the whole event fails.")
     log(f"Protect controller {controller}; dashboard on {env['KEYSTONE_WEB_BIND_HOST']}:8088; "
         f"AI Port {'on' if env['KEYSTONE_AIPORT_ENABLED'] == 'true' else 'off'}.")
     log(f"Face recognition {'on' if env['KEYSTONE_FACES_ENABLED'] == 'true' else 'off'}; "

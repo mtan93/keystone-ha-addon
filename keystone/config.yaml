@@ -33,7 +33,7 @@ webui: http://[HOST]:[PORT:8088]/
 options:
   vision_base_url: ""
   vision_model: qwen3.5:9b
-  vision_timeout: 300
+  vision_timeout: 100
   vision_max_frames: 3
   vision_max_image_side: 960
   vision_keep_alive: 5m

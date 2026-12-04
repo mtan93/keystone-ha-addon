@@ -8,15 +8,16 @@ configuration:
     name: Ollama URL
     description: >-
       Ollama server that writes the event descriptions, for example
-      http://192.168.1.50:11434. Leave blank to set vision.base_url in config.yaml instead.
+      http://192.168.1.50:11434. Leave blank to turn event descriptions off, or to set
+      vision.base_url in config.yaml instead.
   vision_model:
     name: Vision model
     description: A vision model installed in Ollama, such as qwen3.5:9b or qwen3.5:4b.
   vision_timeout:
     name: Ollama timeout (seconds)
     description: >-
-      How long to wait for Ollama to describe an event. 300 suits a slow server, such as
-      a mini PC running Ollama on its CPU or iGPU. Keystone's own default is 75.
+      How long to wait for Ollama to describe an event. Keystone gives each event 120 seconds
+      in total, so values over 110 have no effect; if Ollama takes longer, the whole event fails.
   vision_max_frames:
     name: Frames per event
     description: >-

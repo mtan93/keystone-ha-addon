@@ -6,6 +6,12 @@
   (`whisper-base` by default) and **Speech to text language**. Keystone transcribes speech
   in camera audio with Whisper on the CPU, so Protect shows what was said in the event
   timeline.
+- With **Ollama URL** blank (and no server in `config.yaml`), event descriptions are now
+  turned off. Before, Keystone kept sending each event to the example's placeholder
+  address until the event's time ran out, so the event failed.
+- **Ollama timeout** now defaults to 100 seconds, and its description says why: Keystone
+  gives each event 120 seconds in total, so a longer timeout has no effect. The log says so
+  when it is set higher. (0.1.1.4 suggested 300, which didn't help.)
 
 ## 0.1.1.4
 

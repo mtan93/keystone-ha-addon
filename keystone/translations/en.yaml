@@ -12,6 +12,27 @@ configuration:
   vision_model:
     name: Vision model
     description: A vision model installed in Ollama, such as qwen3.5:9b or qwen3.5:4b.
+  vision_timeout:
+    name: Ollama timeout (seconds)
+    description: >-
+      How long to wait for Ollama to describe an event. 300 suits a slow server, such as
+      a mini PC running Ollama on its CPU or iGPU. Keystone's own default is 75.
+  vision_max_frames:
+    name: Frames per event
+    description: >-
+      How many frames of each event go to Ollama (1 to 5). Each extra frame adds the time
+      it takes Ollama to read one image; use 1 on a slow server.
+  vision_max_image_side:
+    name: Frame size (pixels)
+    description: >-
+      Frames are shrunk so their longest side is at most this many pixels before going to
+      Ollama. Smaller is faster; 640 suits a slow server. Written to config.yaml for you.
+  vision_keep_alive:
+    name: Keep model loaded for
+    description: >-
+      How long Ollama keeps the vision model in memory after a description, such as 5m,
+      30m or 1h. 0 unloads it straight away and -1m keeps it loaded. A shorter time frees
+      Ollama's memory between events at the cost of a slower first description.
   aiport_enabled:
     name: Virtual AI Port
     description: >-

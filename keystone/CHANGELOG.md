@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.1.4
+
+- New options for event descriptions: **Ollama timeout** (300 seconds by default, up from
+  Keystone's 75), **Frames per event** (3), **Frame size** (960 pixels) and **Keep model
+  loaded for** (`5m`, down from Keystone's `30m`). On a slow Ollama server, use 1 frame at
+  640 pixels.
+- These options override the same settings in `config.yaml`. Frame size is written into
+  `config.yaml` (`vision.max_image_side`), changing only that line.
+
 ## 0.1.1.3
 
 - Face recognition, license plate recognition and face enhancement are on by default,

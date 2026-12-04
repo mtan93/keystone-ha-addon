@@ -50,7 +50,8 @@ jobs:
           cat > data/options.json <<'JSON'
           {"controller_host": "192.0.2.1", "vision_base_url": "", "vision_model": "qwen3.5:9b",
            "aiport_enabled": true, "dashboard_on_lan": false, "clip_precision": "int8",
-           "hardware_acceleration": true, "mqtt_from_home_assistant": true, "log_level": "INFO"}
+           "hardware_acceleration": true, "mqtt_from_home_assistant": true, "log_level": "INFO",
+           "vision_max_frames": 1, "vision_max_image_side": 640}
           JSON
           docker run -d --name keystone -v "$PWD/data:/data" -v "$PWD/config:/config" keystone-addon-test
           for _ in $(seq 1 60); do
@@ -72,6 +73,10 @@ jobs:
           sudo test -s data/postgres/PG_VERSION
           # The options above predate these features, so they must default to on.
           docker logs keystone 2>&1 | grep -F "Face recognition on; number plates on; face enhancement gfpgan."
+          # Frame size is written into config.yaml, keeping the line's comment and the rest of the file.
+          sudo grep -E '^  max_image_side: 640$' config/config.yaml
+          sudo grep -E '^  frame_layout: separate +# ' config/config.yaml
+          docker logs keystone 2>&1 | grep -F "Event descriptions: 1 frame of at most 640 px, 300 s timeout, model kept loaded 5m."
 
       - name: Check Keystone runs a model with OpenVINO
         run: |

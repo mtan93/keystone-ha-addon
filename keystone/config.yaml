@@ -1,5 +1,5 @@
 name: Keystone
-version: "0.1.1.3"
+version: "0.1.1.4"
 slug: keystone
 description: Virtual AI Key and AI Port for UniFi Protect, powered by local models
 url: https://github.com/mtan93/keystone-ha-addon/tree/main/keystone
@@ -33,6 +33,10 @@ webui: http://[HOST]:[PORT:8088]/
 options:
   vision_base_url: ""
   vision_model: qwen3.5:9b
+  vision_timeout: 300
+  vision_max_frames: 3
+  vision_max_image_side: 960
+  vision_keep_alive: 5m
   aiport_enabled: true
   face_recognition: true
   license_plates: true
@@ -43,11 +47,15 @@ options:
   mqtt_from_home_assistant: true
   log_level: INFO
 schema:
+  # Keys ending in ? are optional, so a Configuration tab opened before an update can still be saved.
   controller_host: match(^\s*[0-9A-Fa-f.:]+\s*$)
   vision_base_url: str?
   vision_model: str
+  vision_timeout: int(30,1800)?
+  vision_max_frames: int(1,5)?
+  vision_max_image_side: int(256,1920)?
+  vision_keep_alive: match(^\s*(0|-?[0-9]+(s|m|h))\s*$)?
   aiport_enabled: bool
-  # Optional so a Configuration tab opened before an update can still be saved.
   face_recognition: bool?
   license_plates: bool?
   face_enhancement: list(gfpgan|pillow|off)?

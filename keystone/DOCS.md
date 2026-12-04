@@ -62,6 +62,10 @@ The image includes the PostgreSQL search database that Protect uses for Find Any
 | UniFi Protect controller IP | Your Protect console's IP address. Required. Only this address may log in to the search database. |
 | Ollama URL | Your Ollama server, for example `http://192.168.1.50:11434`. |
 | Vision model | A vision model installed in Ollama. The default is `qwen3.5:9b`. Use `qwen3.5:4b` on smaller machines. |
+| Ollama timeout (seconds) | How long to wait for each event description. The default is 300, which suits a slow Ollama server. |
+| Frames per event | How many frames of each event go to Ollama, from 1 to 5. The default is 3. Use 1 on a slow server. |
+| Frame size (pixels) | The longest side of each frame sent to Ollama. The default is 960. Use 640 on a slow server. |
+| Keep model loaded for | How long Ollama keeps the vision model in memory after a description: `5m` (the default), `30m`, `1h`, `0` to unload it at once, or `-1m` to keep it loaded. |
 | Virtual AI Port | On by default. Gives third-party ONVIF cameras Protect's smart detections. Uses port 443. The AI Key is always on. |
 | Face recognition | On by default. Protect's face recognition for G4/G5 and AI Port cameras, and names from the faces folder. See [Face recognition](#face-recognition). |
 | License plate recognition | On by default. Reads plates locally for Protect's Known Vehicles. See [License plates](#license-plates). |
@@ -86,6 +90,8 @@ and resource tuning. The first start writes them all to
 You can open that folder with the **Samba share** add-on (the `addon_configs`
 share), **Studio Code Server**, or **SSH**. Restart the add-on after you edit the file.
 Options on the Configuration tab override the matching settings in `config.yaml`.
+**Frame size** is written into `config.yaml` (`vision.max_image_side`) at each start,
+because Keystone only reads it from there.
 Keystone's [README](https://github.com/seeARMS/keystone#readme) describes every setting.
 
 ### Face recognition
@@ -194,3 +200,8 @@ so they use that machine's GPU.
   (Settings → System → Logs → Host) shows an `Out of memory` line for each kill.
 - **No event descriptions:** check that the Ollama URL is reachable from Home
   Assistant and that the vision model is installed in Ollama.
+- **Descriptions fail with `TimeoutError`:** Ollama took longer than *Ollama timeout*.
+  On a slow server, such as Ollama on a mini PC's CPU or iGPU, set **Frames per event**
+  to 1 and **Frame size** to 640, and keep the timeout at 300 or more. The Ollama log shows
+  how long each request took. A smaller model, such as `qwen3.5:4b`, or Ollama on a PC
+  with a graphics card is faster still.

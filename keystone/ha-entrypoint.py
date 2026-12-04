@@ -13,6 +13,8 @@ import json
 import os
 import platform
 import pwd
+import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -23,6 +25,7 @@ from pathlib import Path
 OPTIONS_FILE = Path("/data/options.json")
 CONFIG_DIR = Path("/config")
 CONFIG_FILE = CONFIG_DIR / "config.yaml"
+EXAMPLE_CONFIG = Path("/app/config.example.yaml")
 FACES_DIR = CONFIG_DIR / "faces"
 UPSTREAM_ENTRYPOINT = "/app/docker/aio-entrypoint.sh"
 PLACEHOLDER_OLLAMA = "192.0.2.20"
@@ -184,6 +187,68 @@ def configure_acceleration(options: dict, env: dict) -> None:
         log("Hardware acceleration on, but no usable GPU was found in /dev/dri; using the CPU.")
 
 
+def number(options: dict, key: str, default: int) -> int:
+    value = options.get(key)
+    return int(value) if value not in (None, "") else default
+
+
+def set_config_value(text: str, section: str, key: str, value: str) -> str:
+    """Set section.key in YAML text, changing only that line so comments and layout stay."""
+    lines = text.splitlines(keepends=True)
+    start = next((i for i, line in enumerate(lines) if re.match(rf"{section}:\s*(#.*)?$", line)), None)
+    if start is None:
+        sep = "" if not text or text.endswith("\n") else "\n"
+        return f"{text}{sep}{section}:\n  {key}: {value}\n"
+    end = next(
+        (i for i in range(start + 1, len(lines))
+         if lines[i].strip() and not lines[i][0].isspace() and not lines[i].startswith("#")),
+        len(lines),
+    )
+    pattern = re.compile(rf"^(\s+){key}:[ \t]*[^#\r\n]*?([ \t]+#[^\r\n]*)?(\r?\n)?$")
+    for i in range(start + 1, end):
+        match = pattern.match(lines[i])
+        if match:
+            lines[i] = f"{match.group(1)}{key}: {value}{match.group(2) or ''}{match.group(3) or ''}"
+            return "".join(lines)
+    indent = next(
+        (m.group(1) for i in range(start + 1, end) if (m := re.match(r"^(\s+)[^\s#]", lines[i]))),
+        "  ",
+    )
+    lines.insert(start + 1, f"{indent}{key}: {value}\n")
+    return "".join(lines)
+
+
+def write_config_overrides(max_image_side: int) -> None:
+    """Put options that Keystone only reads from config.yaml into config.yaml.
+
+    vision.max_image_side has no environment variable. The file is created from Keystone's
+    example on first start (the image would otherwise do it a moment later), and only that
+    line changes. If the result doesn't parse to the intended value, the file is left alone.
+    """
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    if not CONFIG_FILE.exists() and EXAMPLE_CONFIG.exists():
+        shutil.copyfile(EXAMPLE_CONFIG, CONFIG_FILE)
+        log(f"Wrote {CONFIG_FILE} from Keystone's example; it holds every other setting.")
+    if not CONFIG_FILE.exists():
+        return
+    old = CONFIG_FILE.read_text(encoding="utf-8")
+    new = set_config_value(old, "vision", "max_image_side", str(max_image_side))
+    if new == old:
+        return
+    try:
+        import yaml
+
+        ok = (yaml.safe_load(new) or {}).get("vision", {}).get("max_image_side") == max_image_side
+    except Exception:
+        ok = False
+    if not ok:
+        log(f"Couldn't set vision.max_image_side in {CONFIG_FILE}; check the file is valid YAML.")
+        return
+    tmp = CONFIG_FILE.with_name(CONFIG_FILE.name + ".tmp")
+    tmp.write_text(new, encoding="utf-8")
+    os.replace(tmp, CONFIG_FILE)
+
+
 def prepare_config_dir() -> None:
     """Let the unprivileged keystone user read config.yaml and the face gallery.
 
@@ -251,7 +316,15 @@ def main() -> None:
         else:
             log("No MQTT broker found in Home Assistant; MQTT events are off unless config.yaml sets one.")
 
+    # Ollama request settings. A slow Ollama server (a mini PC's CPU or iGPU) needs a longer
+    # timeout and fewer, smaller frames per event.
+    env["KEYSTONE_VISION_TIMEOUT"] = str(number(options, "vision_timeout", 300))
+    env["KEYSTONE_VISION_MAX_FRAMES"] = str(number(options, "vision_max_frames", 3))
+    env["KEYSTONE_VISION_KEEP_ALIVE"] = text(options, "vision_keep_alive") or "5m"
+    max_image_side = number(options, "vision_max_image_side", 960)
+
     configure_acceleration(options, env)
+    write_config_overrides(max_image_side)
     prepare_config_dir()
 
     memory = total_memory_gb()
@@ -269,6 +342,9 @@ def main() -> None:
                 "or vision.base_url in config.yaml. Search and detections still run."
             )
 
+    frames = env["KEYSTONE_VISION_MAX_FRAMES"]
+    log(f"Event descriptions: {frames} frame{'' if frames == '1' else 's'} of at most {max_image_side} px, "
+        f"{env['KEYSTONE_VISION_TIMEOUT']} s timeout, model kept loaded {env['KEYSTONE_VISION_KEEP_ALIVE']}.")
     log(f"Protect controller {controller}; dashboard on {env['KEYSTONE_WEB_BIND_HOST']}:8088; "
         f"AI Port {'on' if env['KEYSTONE_AIPORT_ENABLED'] == 'true' else 'off'}.")
     log(f"Face recognition {'on' if env['KEYSTONE_FACES_ENABLED'] == 'true' else 'off'}; "

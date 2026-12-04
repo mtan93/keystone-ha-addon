@@ -55,6 +55,23 @@ configuration:
       Answers Protect's Enhance Face requests. gfpgan (the default) restores faces with
       a 340 MB model, about 1 second per face, and unloads it after 5 idle minutes.
       pillow only sharpens, with no download and almost no RAM. off turns it off.
+  speech_to_text:
+    name: Speech to text
+    description: >-
+      Off by default. Transcribes what people say in camera audio, so Protect shows it in
+      the event timeline. Runs Whisper on this machine's CPU, downloading the model the first
+      time Protect asks for a transcript. whisper-base adds about 0.3 GB of RAM.
+  speech_to_text_model:
+    name: Speech to text model
+    description: >-
+      whisper-base (the default) suits most machines. whisper-tiny is lighter and less
+      accurate; whisper-small is more accurate and needs about 1 GB of RAM. The .en models
+      understand only English, and are more accurate at it.
+  speech_to_text_language:
+    name: Speech to text language
+    description: >-
+      Leave blank to detect the language of each clip, or set a two-letter code such as en
+      for more reliable transcripts of short clips.
   dashboard_on_lan:
     name: Open dashboard to the network
     description: >-

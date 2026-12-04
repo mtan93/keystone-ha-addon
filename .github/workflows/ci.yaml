@@ -51,7 +51,7 @@ jobs:
           {"controller_host": "192.0.2.1", "vision_base_url": "", "vision_model": "qwen3.5:9b",
            "aiport_enabled": true, "dashboard_on_lan": false, "clip_precision": "int8",
            "hardware_acceleration": true, "mqtt_from_home_assistant": true, "log_level": "INFO",
-           "vision_max_frames": 1, "vision_max_image_side": 640}
+           "vision_max_frames": 1, "vision_max_image_side": 640, "speech_to_text": true}
           JSON
           docker run -d --name keystone -v "$PWD/data:/data" -v "$PWD/config:/config" keystone-addon-test
           for _ in $(seq 1 60); do
@@ -77,6 +77,24 @@ jobs:
           sudo grep -E '^  max_image_side: 640$' config/config.yaml
           sudo grep -E '^  frame_layout: separate +# ' config/config.yaml
           docker logs keystone 2>&1 | grep -F "Event descriptions: 1 frame of at most 640 px, 300 s timeout, model kept loaded 5m."
+          docker logs keystone 2>&1 | grep -F "Speech to text on with whisper-base, language detected automatically."
+
+      - name: Check Keystone applied the options
+        run: |
+          # Keystone's dashboard reports the settings it loaded. It starts once the search
+          # model has downloaded.
+          for _ in $(seq 1 120); do
+            if docker exec keystone python3 -c '
+          import json, urllib.request
+          status = json.load(urllib.request.urlopen("http://127.0.0.1:8088/api/status", timeout=5))
+          print("stt:", status["stt"], "vision:", status["vision"])
+          assert status["stt"]["enabled"] is True, status["stt"]
+          assert status["vision"]["maxFrames"] == 1, status["vision"]
+          '; then exit 0; fi
+            sleep 5
+          done
+          docker logs keystone
+          exit 1
 
       - name: Check Keystone runs a model with OpenVINO
         run: |

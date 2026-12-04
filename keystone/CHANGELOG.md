@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1.5
+
+- New options: **Speech to text** (off by default), **Speech to text model**
+  (`whisper-base` by default) and **Speech to text language**. Keystone transcribes speech
+  in camera audio with Whisper on the CPU, so Protect shows what was said in the event
+  timeline.
+
 ## 0.1.1.4
 
 - New options for event descriptions: **Ollama timeout** (300 seconds by default, up from

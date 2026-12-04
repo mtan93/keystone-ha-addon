@@ -1,5 +1,5 @@
 name: Keystone
-version: "0.1.1.4"
+version: "0.1.1.5"
 slug: keystone
 description: Virtual AI Key and AI Port for UniFi Protect, powered by local models
 url: https://github.com/mtan93/keystone-ha-addon/tree/main/keystone
@@ -41,6 +41,8 @@ options:
   face_recognition: true
   license_plates: true
   face_enhancement: gfpgan
+  speech_to_text: false
+  speech_to_text_model: whisper-base
   dashboard_on_lan: false
   clip_precision: fp32
   hardware_acceleration: true
@@ -59,6 +61,9 @@ schema:
   face_recognition: bool?
   license_plates: bool?
   face_enhancement: list(gfpgan|pillow|off)?
+  speech_to_text: bool?
+  speech_to_text_model: list(whisper-tiny|whisper-base|whisper-small|whisper-base.en|whisper-small.en|distil-whisper-small.en)?
+  speech_to_text_language: match(^\s*([A-Za-z]{2,3}|auto)?\s*$)?
   dashboard_on_lan: bool
   clip_precision: list(fp32|int8)
   hardware_acceleration: bool

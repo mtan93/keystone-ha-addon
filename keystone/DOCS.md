@@ -70,6 +70,9 @@ The image includes the PostgreSQL search database that Protect uses for Find Any
 | Face recognition | On by default. Protect's face recognition for G4/G5 and AI Port cameras, and names from the faces folder. See [Face recognition](#face-recognition). |
 | License plate recognition | On by default. Reads plates locally for Protect's Known Vehicles. See [License plates](#license-plates). |
 | Face enhancement | `gfpgan` (the default) restores faces when Protect asks; `pillow` only sharpens and uses almost no RAM; `off` turns it off. See [Face enhancement](#face-enhancement). |
+| Speech to text | Off by default. Transcribes speech in camera audio for Protect's event timeline. See [Speech to text](#speech-to-text). |
+| Speech to text model | `whisper-base` (the default), `whisper-tiny`, `whisper-small`, or an English-only `.en` model. |
+| Speech to text language | Optional. Blank detects each clip's language; a code such as `en` is more reliable for short clips. |
 | Open dashboard to the network | Serves the status dashboard at `http://<home-assistant-ip>:8088`. The dashboard has no login, so it is off by default. |
 | Search model precision | `fp32` (the default) is the most accurate. `int8` needs about half the RAM. |
 | Intel GPU acceleration | On by default. Runs Keystone's models on the Intel iGPU and decodes AI Port video on it. See [Hardware acceleration](#hardware-acceleration). |
@@ -130,6 +133,27 @@ with GFPGAN, which takes about a second per face on the CPU. The 340 MB model do
 the first time Protect asks, and unloads after 5 idle minutes. If it can't load, Keystone
 uses `pillow` instead, which only upscales and sharpens. On a machine short of memory,
 choose `pillow`.
+
+### Speech to text
+
+Off by default. Turn on **Speech to text** and restart the add-on, and Keystone tells
+Protect it can transcribe speech. Protect then sends it the audio of events from cameras
+with a microphone, and shows what was said in the event's timeline. Cameras without a
+microphone get an empty transcript.
+
+Keystone runs OpenAI's Whisper on the CPU. The model downloads the first time Protect asks
+for a transcript and then stays loaded:
+
+| Model | RAM | Notes |
+| --- | --- | --- |
+| `whisper-tiny` | least | Fastest, least accurate. |
+| `whisper-base` | about 0.3 GB | The default. About 77 MB to download. |
+| `whisper-small` | about 1 GB | More accurate, slower. |
+| `whisper-base.en`, `whisper-small.en`, `distil-whisper-small.en` | as above | English only, and more accurate at it. |
+
+To send the audio to a transcription server on another machine instead, such as
+faster-whisper or whisper.cpp, set `stt.backend: openai` and `stt.base_url` in
+`config.yaml`; the **Speech to text model** option is then not used.
 
 ## Using events in Home Assistant
 

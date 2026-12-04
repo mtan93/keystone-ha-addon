@@ -139,8 +139,8 @@ def total_memory_gb() -> float | None:
     return None
 
 
-def configured_openvino_device() -> str | None:
-    """Return acceleration.openvino_device from config.yaml: "" if unset, None if unreadable."""
+def configured_setting(section: str, key: str) -> str | None:
+    """Return section.key from config.yaml: "" if unset, None if the file is unreadable."""
     if not CONFIG_FILE.exists():
         return ""
     try:
@@ -149,10 +149,38 @@ def configured_openvino_device() -> str | None:
         data = yaml.safe_load(CONFIG_FILE.read_text(encoding="utf-8")) or {}
     except Exception:
         return None
-    accel = data.get("acceleration") if isinstance(data, dict) else None
-    if not isinstance(accel, dict):
+    block = data.get(section) if isinstance(data, dict) else None
+    if not isinstance(block, dict):
         return ""
-    return str(accel.get("openvino_device") or "").strip()
+    return str(block.get(key) or "").strip()
+
+
+def configured_openvino_device() -> str | None:
+    """Return acceleration.openvino_device from config.yaml: "" if unset, None if unreadable."""
+    return configured_setting("acceleration", "openvino_device")
+
+
+def configure_speech_to_text(options: dict, env: dict) -> str:
+    """Protect's event transcripts, from local Whisper. Returns a summary for the log.
+
+    Keystone loads the model the first time Protect asks for a transcript, downloading it
+    then. If config.yaml sends audio to a transcription server (stt.backend: openai), its
+    model name is the server's, so the add-on's Whisper model is not applied.
+    """
+    enabled = bool(options.get("speech_to_text", False))
+    env["KEYSTONE_STT_ENABLED"] = flag(enabled)
+    language = text(options, "speech_to_text_language").lower()
+    if language:
+        env["KEYSTONE_STT_LANGUAGE"] = language
+    if (configured_setting("stt", "backend") or "onnx").lower() == "onnx":
+        engine = text(options, "speech_to_text_model") or "whisper-base"
+        env["KEYSTONE_STT_MODEL"] = engine
+    else:
+        engine = "the transcription server in config.yaml"
+    if not enabled:
+        return "off"
+    detected = language in ("", "auto")
+    return f"on with {engine}, language {'detected automatically' if detected else language}"
 
 
 def configure_acceleration(options: dict, env: dict) -> None:
@@ -290,6 +318,7 @@ def main() -> None:
     if enhancement != "off":
         env["KEYSTONE_ENHANCE_BACKEND"] = enhancement
     env["KEYSTONE_WEB_BIND_HOST"] = "0.0.0.0" if options.get("dashboard_on_lan") else "127.0.0.1"
+    speech_to_text = configure_speech_to_text(options, env)
     env["KEYSTONE_EMBEDDINGS_QUANTIZATION"] = text(options, "clip_precision") or "fp32"
     env["KEYSTONE_LOG_LEVEL"] = text(options, "log_level") or "INFO"
 
@@ -350,6 +379,7 @@ def main() -> None:
     log(f"Face recognition {'on' if env['KEYSTONE_FACES_ENABLED'] == 'true' else 'off'}; "
         f"number plates {'on' if env['KEYSTONE_LPR_ENABLED'] == 'true' else 'off'}; "
         f"face enhancement {enhancement}.")
+    log(f"Speech to text {speech_to_text}.")
     os.execve(UPSTREAM_ENTRYPOINT, [UPSTREAM_ENTRYPOINT], env)
 
 

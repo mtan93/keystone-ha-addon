@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1.7
+
+- When Protect stops sending an event's clip part-way and then refuses the retries
+  (`ContentLengthError`, then `HTTP 503`), Keystone now uses the part of the clip that arrived,
+  if at least half did. Before, the whole event failed, and failed again each time Protect
+  re-sent it, which it does whenever the add-on reconnects.
+
 ## 0.1.1.6
 
 - New options: **Description provider** (`ollama`, `openai`, `anthropic` or `off`) and

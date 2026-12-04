@@ -12,7 +12,8 @@ LABEL org.opencontainers.image.title="Keystone Home Assistant add-on" \
 COPY install-intel-gpu.sh /tmp/install-intel-gpu.sh
 RUN sh /tmp/install-intel-gpu.sh && rm /tmp/install-intel-gpu.sh
 
-# Make Keystone's 120-second time limit for live events configurable (Event time limit).
+# Patch Keystone: make its 120-second time limit for live events configurable (Event time
+# limit), and use the part of a clip that Protect cuts short.
 COPY patch-keystone.py /tmp/patch-keystone.py
 RUN python3 /tmp/patch-keystone.py && rm /tmp/patch-keystone.py
 

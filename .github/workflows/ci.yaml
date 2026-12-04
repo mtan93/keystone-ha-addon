@@ -44,6 +44,11 @@ jobs:
             done
           '
 
+      - name: Check Keystone uses a clip that Protect cuts short
+        run: |
+          docker run --rm --entrypoint python3 -v "$PWD/tests:/tests:ro" keystone-addon-test \
+            /tests/partial_clip_test.py
+
       - name: Start it the way Home Assistant does
         run: |
           mkdir -p data config

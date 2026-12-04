@@ -262,3 +262,12 @@ so they use that machine's GPU.
   cloud **Description provider**, or set it to `off`; everything else keeps working.
 - **Keystone is killed (`status 137`) while Ollama runs on the same machine:** the two
   don't fit in the memory together. Run Ollama on another machine, or stop it.
+- **An event fails with `ContentLengthError` or `HTTP 503` from `video/export`:** Protect
+  stopped sending the event's clip part-way, then refused Keystone's retries. Protect sends
+  the same event again each time the add-on reconnects, so it can fail after every restart.
+  The add-on then uses the part of the clip that arrived, and the log says
+  `Protect cut the clip short … using the part that arrived`. If the log says the part
+  `can't be read` instead, or less than half arrived, the event fails. Play back that
+  camera's recording around the event in Protect: a jump or freeze there is a gap in the
+  recording. Cameras on the AI Port record through the add-on, so restarting it leaves a
+  short gap in their recordings.

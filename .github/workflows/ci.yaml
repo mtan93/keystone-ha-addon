@@ -49,6 +49,7 @@ jobs:
           mkdir -p data config
           cat > data/options.json <<'JSON'
           {"controller_host": "192.0.2.1", "vision_base_url": "", "vision_model": "qwen3.5:9b",
+           "vision_provider": "openai", "vision_api_key": "sk-ci-not-a-real-key",
            "aiport_enabled": true, "dashboard_on_lan": false, "clip_precision": "int8",
            "hardware_acceleration": true, "mqtt_from_home_assistant": true, "log_level": "INFO",
            "vision_max_frames": 1, "vision_max_image_side": 640, "speech_to_text": true,
@@ -81,8 +82,10 @@ jobs:
           # Frame size is written into config.yaml, keeping the line's comment and the rest of the file.
           sudo grep -E '^  max_image_side: 640$' config/config.yaml
           sudo grep -E '^  frame_layout: separate +# ' config/config.yaml
-          # No Ollama URL, so descriptions are off.
-          docker logs keystone 2>&1 | grep -F "Event descriptions off: set 'Ollama URL' to turn them on."
+          # OpenAI with the Ollama default model name: OpenAI's address and default model are used.
+          docker logs keystone 2>&1 | grep -F "Event descriptions from OpenAI gpt-4.1-mini at https://api.openai.com/v1"
+          # The API key never reaches the log.
+          if docker logs keystone 2>&1 | grep -F "sk-ci-not-a-real-key"; then exit 1; fi
           docker logs keystone 2>&1 | grep -F "Speech to text on with whisper-base, language detected automatically."
 
       - name: Check Keystone loads the options
@@ -97,10 +100,13 @@ jobs:
           config = load_config()
           vision = config.vision
           print("stt:", config.stt)
-          print("vision:", vision.provider, vision.max_frames, vision.max_image_side, vision.timeout_seconds)
+          print("vision:", vision.provider, vision.base_url, vision.model, vision.max_frames,
+                vision.max_image_side, vision.timeout_seconds)
           print("event time limit:", keystone.worker._LIVE_EVENT_BUDGET_S)
           assert config.stt.enabled and config.stt.model == "whisper-base", config.stt
-          assert vision.provider == "disabled", vision.provider
+          assert vision.provider == "openai", vision.provider
+          assert vision.base_url == "https://api.openai.com/v1", vision.base_url
+          assert (vision.model, vision.api_key) == ("gpt-4.1-mini", "sk-ci-not-a-real-key"), vision.model
           assert (vision.max_frames, vision.max_image_side, vision.timeout_seconds) == (1, 640, 100.0)
           assert keystone.worker._LIVE_EVENT_BUDGET_S == 300.0
           '

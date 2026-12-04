@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.1.6
+
+- New options: **Description provider** (`ollama`, `openai`, `anthropic` or `off`) and
+  **API key**, which is hidden on the Configuration tab and never logged. OpenAI and
+  Anthropic use their own API addresses, and an Ollama model name is replaced by the
+  provider's default (`gpt-4.1-mini` or `claude-haiku-4-5`), so choosing the provider and
+  entering the key is enough.
+- *Ollama URL* is now **Server URL**, and *Ollama timeout* is **Description timeout**.
+  `ollama` keeps any provider set in `config.yaml`, so existing setups keep working.
+
 ## 0.1.1.5
 
 - New options: **Speech to text** (off by default), **Speech to text model**

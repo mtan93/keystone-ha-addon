@@ -33,6 +33,11 @@ DRI_DIR = Path("/dev/dri")
 MEMINFO = Path("/proc/meminfo")
 # Keystone's shipped default, which the image copies into config.yaml on first start.
 DEFAULT_OPENVINO_DEVICE = "AUTO:GPU,CPU"
+# Description providers other than Ollama: name for the log, API address, default model.
+CLOUD_PROVIDERS = {
+    "openai": ("OpenAI", "https://api.openai.com/v1", "gpt-4.1-mini"),
+    "anthropic": ("Anthropic", "https://api.anthropic.com/v1", "claude-haiku-4-5"),
+}
 LOW_MEMORY_GB = 12
 
 
@@ -158,6 +163,60 @@ def configured_setting(section: str, key: str) -> str | None:
 def configured_openvino_device() -> str | None:
     """Return acceleration.openvino_device from config.yaml: "" if unset, None if unreadable."""
     return configured_setting("acceleration", "openvino_device")
+
+
+def configure_vision_provider(options: dict, env: dict) -> tuple[str | None, str]:
+    """Where event descriptions come from. Returns (summary for the log or None if off, provider).
+
+    "ollama" (the default) leaves vision.provider in config.yaml as it is, so a provider set
+    there keeps working. OpenAI and Anthropic get their own API address unless one is set,
+    and a model name in Ollama's name:tag form becomes the provider's default model, so
+    choosing the provider is enough. The API key reaches Keystone in its environment only
+    and is never logged.
+    """
+    choice = text(options, "vision_provider").lower() or "ollama"
+    if choice == "off":
+        env["KEYSTONE_VISION_PROVIDER"] = "disabled"
+        return None, "disabled"
+    api_key = text(options, "vision_api_key")
+    if api_key:
+        env["KEYSTONE_VISION_API_KEY"] = api_key
+    if choice in CLOUD_PROVIDERS:
+        env["KEYSTONE_VISION_PROVIDER"] = choice
+        provider = choice
+    else:
+        provider = (configured_setting("vision", "provider") or "ollama").lower()
+    if provider == "disabled":
+        return None, provider
+
+    configured_url = configured_setting("vision", "base_url")
+    url = env.get("KEYSTONE_VISION_BASE_URL") or configured_url or ""
+    no_url = not url or PLACEHOLDER_OLLAMA in url
+    model = env.get("KEYSTONE_VISION_MODEL") or configured_setting("vision", "model") or ""
+
+    if provider == "ollama":
+        # With no Ollama server anywhere, turn descriptions off rather than leave Keystone
+        # sending each event to the example's placeholder address until its time runs out.
+        if no_url and configured_url is not None:
+            env["KEYSTONE_VISION_PROVIDER"] = "disabled"
+            return None, "disabled"
+        return f"Ollama {model} at {url}", provider
+
+    if provider in CLOUD_PROVIDERS:
+        name, api_url, default_model = CLOUD_PROVIDERS[provider]
+        if no_url:
+            url = env["KEYSTONE_VISION_BASE_URL"] = api_url
+        elif ":11434" in url:
+            log(f"'Server URL' {url} looks like an Ollama server. Leave it blank to use {name}'s API.")
+        if ":" in model and not model.startswith("ft:"):
+            log(f"'{model}' is an Ollama model name, so {name}'s {default_model} is used. "
+                "Set 'Vision model' to choose another.")
+            model = env["KEYSTONE_VISION_MODEL"] = default_model
+        if not api_key and not configured_setting("vision", "api_key"):
+            log(f"{name} needs an API key: set 'API key'. Event descriptions will fail until then.")
+        return f"{name} {model} at {url}", provider
+
+    return f"{provider} {model} at {url}", provider
 
 
 def configure_speech_to_text(options: dict, env: dict) -> str:
@@ -368,24 +427,19 @@ def main() -> None:
             "models (status 137), set 'Search model precision' to int8."
         )
 
-    # With no Ollama server anywhere, turn descriptions off rather than leave Keystone sending
-    # each event to the example's placeholder address until the event's time runs out.
-    base_url = configured_setting("vision", "base_url")
-    provider = (configured_setting("vision", "provider") or "ollama").lower()
-    if (not text(options, "vision_base_url") and provider == "ollama"
-            and base_url is not None and (not base_url or PLACEHOLDER_OLLAMA in base_url)):
-        env["KEYSTONE_VISION_PROVIDER"] = "disabled"
-        log("Event descriptions off: set 'Ollama URL' to turn them on. "
-            "Search, detections, faces and number plates still run.")
+    source, provider = configure_vision_provider(options, env)
+    if source is None:
+        log("Event descriptions off. To turn them on, choose a 'Description provider', and for "
+            "Ollama set 'Server URL'. Search, detections, faces and number plates still run.")
     else:
         frames = env["KEYSTONE_VISION_MAX_FRAMES"]
-        log(f"Event descriptions: {frames} frame{'' if frames == '1' else 's'} of at most {max_image_side} px, "
-            f"{timeout} s timeout, model kept loaded {env['KEYSTONE_VISION_KEEP_ALIVE']}; "
-            f"each event has {limit} s in total.")
+        loaded = f", model kept loaded {env['KEYSTONE_VISION_KEEP_ALIVE']}" if provider == "ollama" else ""
+        log(f"Event descriptions from {source}: {frames} frame{'' if frames == '1' else 's'} of at most "
+            f"{max_image_side} px, {timeout} s timeout{loaded}; each event has {limit} s in total.")
         if timeout > limit - 10:
-            log(f"The {limit} s event time limit runs out before the {timeout} s Ollama timeout, so "
-                "the timeout has no effect; if Ollama takes longer, the whole event fails. "
-                "Raise 'Event time limit' to give Ollama longer.")
+            log(f"The {limit} s event time limit runs out before the {timeout} s description timeout, "
+                "so the timeout has no effect; if the description takes longer, the whole event fails. "
+                "Raise 'Event time limit' to allow longer.")
     log(f"Protect controller {controller}; dashboard on {env['KEYSTONE_WEB_BIND_HOST']}:8088; "
         f"AI Port {'on' if env['KEYSTONE_AIPORT_ENABLED'] == 'true' else 'off'}.")
     log(f"Face recognition {'on' if env['KEYSTONE_FACES_ENABLED'] == 'true' else 'off'}; "

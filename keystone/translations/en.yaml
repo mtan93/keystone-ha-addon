@@ -4,40 +4,55 @@ configuration:
     description: >-
       IP address of the UniFi console that runs Protect, for example 192.168.1.1.
       Only this address may log in to Keystone's search database.
-  vision_base_url:
-    name: Ollama URL
+  vision_provider:
+    name: Description provider
     description: >-
-      Ollama server that writes the event descriptions, for example
-      http://192.168.1.50:11434. Leave blank to turn event descriptions off, or to set
-      vision.base_url in config.yaml instead.
+      Who writes the event descriptions. ollama is a local Ollama server (or the provider set in
+      config.yaml). openai and anthropic send each event's frames to their cloud APIs, which
+      need an API key and charge per event. off turns descriptions off.
+  vision_base_url:
+    name: Server URL
+    description: >-
+      For Ollama, the server's address, for example http://192.168.1.50:11434; blank turns
+      descriptions off. For OpenAI and Anthropic, leave blank to use their own APIs.
   vision_model:
     name: Vision model
-    description: A vision model installed in Ollama, such as qwen3.5:9b or qwen3.5:4b.
+    description: >-
+      For Ollama, a vision model installed there, such as qwen3.5:4b. For OpenAI, for example
+      gpt-4.1-mini; for Anthropic, claude-haiku-4-5. An Ollama model name with a cloud provider
+      is replaced by that provider's default.
+  vision_api_key:
+    name: API key
+    description: >-
+      Your OpenAI or Anthropic API key. Not needed for Ollama. It is hidden here and never
+      written to the log.
   event_time_limit:
     name: Event time limit (seconds)
     description: >-
       How long Keystone works on each event, from Protect's request to the answer, description
       included. Keystone's own limit is 120. If time runs out, the whole event fails, so raise it
-      for a slow Ollama server, such as 300, and set the Ollama timeout a little lower.
+      for a slow Ollama server, such as 300, and set the description timeout a little lower.
   vision_timeout:
-    name: Ollama timeout (seconds)
+    name: Description timeout (seconds)
     description: >-
-      How long to wait for Ollama to describe an event. Keep it at least 10 seconds below the
+      How long to wait for each event description. Keep it at least 10 seconds below the
       event time limit; the limit ends the event first otherwise.
   vision_max_frames:
     name: Frames per event
     description: >-
-      How many frames of each event go to Ollama (1 to 5). Each extra frame adds the time
-      it takes Ollama to read one image; use 1 on a slow server.
+      How many frames of each event are described (1 to 5). Each extra frame adds the time
+      Ollama takes to read one image, or the cost of one image with a cloud provider; use 1 on
+      a slow server.
   vision_max_image_side:
     name: Frame size (pixels)
     description: >-
-      Frames are shrunk so their longest side is at most this many pixels before going to
-      Ollama. Smaller is faster; 640 suits a slow server. Written to config.yaml for you.
+      Frames are shrunk so their longest side is at most this many pixels before they are
+      described. Smaller is faster and cheaper; 640 suits a slow server. Written to config.yaml
+      for you.
   vision_keep_alive:
     name: Keep model loaded for
     description: >-
-      How long Ollama keeps the vision model in memory after a description, such as 5m,
+      Ollama only. How long Ollama keeps the vision model in memory after a description, such as 5m,
       30m or 1h. 0 unloads it straight away and -1m keeps it loaded. A shorter time frees
       Ollama's memory between events at the cost of a slower first description.
   aiport_enabled:

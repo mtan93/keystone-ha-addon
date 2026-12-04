@@ -1,5 +1,5 @@
 name: Keystone
-version: "0.1.1.5"
+version: "0.1.1.6"
 slug: keystone
 description: Virtual AI Key and AI Port for UniFi Protect, powered by local models
 url: https://github.com/mtan93/keystone-ha-addon/tree/main/keystone
@@ -31,8 +31,10 @@ backup_exclude:
   - state/ov_cache
 webui: http://[HOST]:[PORT:8088]/
 options:
+  vision_provider: ollama
   vision_base_url: ""
   vision_model: qwen3.5:9b
+  vision_api_key: ""
   event_time_limit: 120
   vision_timeout: 100
   vision_max_frames: 3
@@ -52,8 +54,10 @@ options:
 schema:
   # Keys ending in ? are optional, so a Configuration tab opened before an update can still be saved.
   controller_host: match(^\s*[0-9A-Fa-f.:]+\s*$)
+  vision_provider: list(ollama|openai|anthropic|off)?
   vision_base_url: str?
   vision_model: str
+  vision_api_key: password?
   event_time_limit: int(60,900)?
   vision_timeout: int(30,1800)?
   vision_max_frames: int(1,5)?

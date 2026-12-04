@@ -47,8 +47,9 @@ The image includes the PostgreSQL search database that Protect uses for Find Any
    ⋮ → Repositories**. Newer versions call this section **Apps**.
 2. Find **Keystone** in the store and select **Install**. Home Assistant builds the
    add-on on your machine, which takes a few minutes.
-3. On the **Configuration** tab, set **UniFi Protect controller IP**. Also set
-   **Ollama URL** if you have an Ollama server.
+3. On the **Configuration** tab, set **UniFi Protect controller IP**. For event
+   descriptions, also choose a **Description provider** (see
+   [Event descriptions](#event-descriptions)).
 4. Start the add-on and watch the **Log** tab. The first start spends several
    minutes downloading models.
 5. In UniFi Protect, open **UniFi Devices** and adopt the discovered **AI Key** and
@@ -60,10 +61,12 @@ The image includes the PostgreSQL search database that Protect uses for Find Any
 | Option | What it does |
 | --- | --- |
 | UniFi Protect controller IP | Your Protect console's IP address. Required. Only this address may log in to the search database. |
-| Ollama URL | Your Ollama server, for example `http://192.168.1.50:11434`. Leave it blank to turn event descriptions off. |
-| Vision model | A vision model installed in Ollama. The default is `qwen3.5:9b`. Use `qwen3.5:4b` on smaller machines. |
+| Description provider | Who writes event descriptions: `ollama` (the default), `openai`, `anthropic` or `off`. See [Event descriptions](#event-descriptions). |
+| Server URL | Your Ollama server, for example `http://192.168.1.50:11434`; blank turns descriptions off. Leave it blank for OpenAI and Anthropic. |
+| Vision model | The model that writes descriptions. For Ollama the default is `qwen3.5:9b`; use `qwen3.5:4b` on smaller machines. OpenAI and Anthropic default to `gpt-4.1-mini` and `claude-haiku-4-5`. |
+| API key | Your OpenAI or Anthropic API key. Hidden on the Configuration tab and never written to the log. |
 | Event time limit (seconds) | How long Keystone works on each event, description included. The default is Keystone's 120. Raise it, for example to 300, for a slow Ollama server. |
-| Ollama timeout (seconds) | How long to wait for each event description. The default is 100. Keep it at least 10 seconds below the event time limit. |
+| Description timeout (seconds) | How long to wait for each event description. The default is 100. Keep it at least 10 seconds below the event time limit. |
 | Frames per event | How many frames of each event go to Ollama, from 1 to 5. The default is 3. Use 1 on a slow server. |
 | Frame size (pixels) | The longest side of each frame sent to Ollama. The default is 960. Use 640 on a slow server. |
 | Keep model loaded for | How long Ollama keeps the vision model in memory after a description: `5m` (the default), `30m`, `1h`, `0` to unload it at once, or `-1m` to keep it loaded. |
@@ -80,6 +83,29 @@ The image includes the PostgreSQL search database that Protect uses for Find Any
 | Send events to Home Assistant's MQTT broker | Publishes each event description to the Mosquitto add-on, if it is installed. |
 | Log level | How much Keystone writes to the log. |
 | Advertised IP address | Optional. Set it only if Home Assistant has more than one network and Protect can't reach Keystone. |
+
+### Event descriptions
+
+Keystone can write a one-sentence description of each event, which Protect shows and
+searches. Choose who writes it with **Description provider**:
+
+- **`ollama`** (the default): your own Ollama server. Nothing leaves your network. It needs
+  a fast machine: on a mini PC's CPU or integrated graphics, one event can take minutes.
+  Set **Server URL** to the server's address; with it blank, descriptions are off.
+- **`openai`**: OpenAI's API, `gpt-4.1-mini` by default. Answers in a few seconds. Set
+  **API key** to a key from platform.openai.com, and add credit to the account. OpenAI plans
+  to retire `gpt-4.1-mini` on 14 January 2027. Keystone works only with models that accept
+  `max_tokens` and `temperature`, so not with OpenAI's reasoning models such as GPT-5.
+- **`anthropic`**: Anthropic's API, `claude-haiku-4-5` by default. Set **API key** to a key
+  from console.anthropic.com. `claude-haiku-5-5` costs less, but it thinks before answering,
+  and Keystone's replies are short enough (220 tokens, 100 for summaries) that the thinking
+  can use them up; it hasn't been tested with Keystone.
+- **`off`**: no descriptions. Search, detections, faces and number plates still work.
+
+With `openai` or `anthropic`, each event's frames are sent to that company. Rough costs per
+1,000 events, at 1 frame of 640 px / 3 frames of 640 px / 3 frames of 960 px:
+`gpt-4.1-mini` about $0.80 / $1.30 / $2, and `claude-haiku-4-5` about $2.20 / $3 / $4.50.
+Your provider's usage page shows the real figures.
 
 ### Everything else: `config.yaml`
 
@@ -223,15 +249,16 @@ so they use that machine's GPU.
   ran out of memory while loading its models. Set *Search model precision* to `int8`.
   If it still happens, turn off **Intel GPU acceleration**. The host log
   (Settings → System → Logs → Host) shows an `Out of memory` line for each kill.
-- **No event descriptions:** check that the Ollama URL is reachable from Home
-  Assistant and that the vision model is installed in Ollama.
+- **No event descriptions:** read the `Event descriptions` line in the log. For Ollama, check
+  that the server URL is reachable from Home Assistant and that the vision model is installed
+  in Ollama. For OpenAI and Anthropic, check the API key and that the account has credit.
 - **Events fail with `TimeoutError`:** the event ran past its time limit (120 seconds unless
   you change **Event time limit**), and the description has to arrive within it. When that
   happens the whole event fails, so Protect gets no faces, plates or search data for it either.
-  For a slow Ollama server, raise **Event time limit** (for example to 300) and set **Ollama
+  For a slow Ollama server, raise **Event time limit** (for example to 300) and set **Description
   timeout** 10–20 seconds lower. Fewer, smaller frames (**Frames per event** 1, **Frame size**
   640) or a smaller model also help. Events queue behind one another while Ollama works, and
-  each one's time counts from when Protect sent it. If Ollama still can't keep up, leave
-  **Ollama URL** blank to turn descriptions off; everything else keeps working.
+  each one's time counts from when Protect sent it. If Ollama still can't keep up, use a
+  cloud **Description provider**, or set it to `off`; everything else keeps working.
 - **Keystone is killed (`status 137`) while Ollama runs on the same machine:** the two
   don't fit in the memory together. Run Ollama on another machine, or stop it.

@@ -9,9 +9,12 @@
 - With **Ollama URL** blank (and no server in `config.yaml`), event descriptions are now
   turned off. Before, Keystone kept sending each event to the example's placeholder
   address until the event's time ran out, so the event failed.
-- **Ollama timeout** now defaults to 100 seconds, and its description says why: Keystone
-  gives each event 120 seconds in total, so a longer timeout has no effect. The log says so
-  when it is set higher. (0.1.1.4 suggested 300, which didn't help.)
+- New option: **Event time limit**. Keystone gives each live event a fixed 120 seconds,
+  description included, and the whole event fails when it runs out. The add-on now patches
+  Keystone so this can be raised, for example to 300 for a slow Ollama server.
+- **Ollama timeout** now defaults to 100 seconds, below the 120-second event time limit.
+  The log says when the timeout is longer than the event time limit allows. (0.1.1.4
+  suggested 300, which had no effect while events were limited to 120 seconds.)
 
 ## 0.1.1.4
 

@@ -51,12 +51,17 @@ jobs:
           {"controller_host": "192.0.2.1", "vision_base_url": "", "vision_model": "qwen3.5:9b",
            "aiport_enabled": true, "dashboard_on_lan": false, "clip_precision": "int8",
            "hardware_acceleration": true, "mqtt_from_home_assistant": true, "log_level": "INFO",
-           "vision_max_frames": 1, "vision_max_image_side": 640, "speech_to_text": true}
+           "vision_max_frames": 1, "vision_max_image_side": 640, "speech_to_text": true,
+           "event_time_limit": 300}
           JSON
           docker run -d --name keystone -v "$PWD/data:/data" -v "$PWD/config:/config" keystone-addon-test
           for _ in $(seq 1 60); do
             if docker exec keystone pg_isready -q -h /run/postgresql 2>/dev/null \
                && docker top keystone | grep -q "keystone run"; then
+              # Keep the settings Keystone was started with, for the checks below. Without a
+              # Protect console to connect to, Keystone stops again a little later.
+              pid=$(docker top keystone -eo pid,args | awk '/keystone run/ && !/setpriv/ {print $1; exit}')
+              sudo cat "/proc/$pid/environ" | tr '\0' '\n' | grep '^KEYSTONE_' > keystone.env
               docker logs keystone
               echo "PostgreSQL and Keystone are running."
               exit 0
@@ -80,23 +85,25 @@ jobs:
           docker logs keystone 2>&1 | grep -F "Event descriptions off: set 'Ollama URL' to turn them on."
           docker logs keystone 2>&1 | grep -F "Speech to text on with whisper-base, language detected automatically."
 
-      - name: Check Keystone applied the options
+      - name: Check Keystone loads the options
         run: |
-          # Keystone's dashboard reports the settings it loaded. It starts once the search
-          # model has downloaded.
-          for _ in $(seq 1 120); do
-            if docker exec keystone python3 -c '
-          import json, urllib.request
-          status = json.load(urllib.request.urlopen("http://127.0.0.1:8088/api/status", timeout=5))
-          print("stt:", status["stt"], "vision:", status["vision"])
-          assert status["stt"]["enabled"] is True, status["stt"]
-          assert status["vision"]["maxFrames"] == 1, status["vision"]
-          assert status["vision"]["provider"] == "disabled", status["vision"]
-          '; then exit 0; fi
-            sleep 5
-          done
-          docker logs keystone
-          exit 1
+          # The settings Keystone was started with, loaded by Keystone's own code.
+          test -s keystone.env
+          docker run --rm --env-file keystone.env -v "$PWD/data:/data" -v "$PWD/config:/config" \
+            --entrypoint python3 keystone-addon-test -c '
+          import keystone.worker
+          from keystone.config import load_config
+
+          config = load_config()
+          vision = config.vision
+          print("stt:", config.stt)
+          print("vision:", vision.provider, vision.max_frames, vision.max_image_side, vision.timeout_seconds)
+          print("event time limit:", keystone.worker._LIVE_EVENT_BUDGET_S)
+          assert config.stt.enabled and config.stt.model == "whisper-base", config.stt
+          assert vision.provider == "disabled", vision.provider
+          assert (vision.max_frames, vision.max_image_side, vision.timeout_seconds) == (1, 640, 100.0)
+          assert keystone.worker._LIVE_EVENT_BUDGET_S == 300.0
+          '
 
       - name: Check Keystone runs a model with OpenVINO
         run: |

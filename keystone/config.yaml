@@ -33,6 +33,7 @@ webui: http://[HOST]:[PORT:8088]/
 options:
   vision_base_url: ""
   vision_model: qwen3.5:9b
+  event_time_limit: 120
   vision_timeout: 100
   vision_max_frames: 3
   vision_max_image_side: 960
@@ -53,6 +54,7 @@ schema:
   controller_host: match(^\s*[0-9A-Fa-f.:]+\s*$)
   vision_base_url: str?
   vision_model: str
+  event_time_limit: int(60,900)?
   vision_timeout: int(30,1800)?
   vision_max_frames: int(1,5)?
   vision_max_image_side: int(256,1920)?

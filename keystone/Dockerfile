@@ -12,6 +12,10 @@ LABEL org.opencontainers.image.title="Keystone Home Assistant add-on" \
 COPY install-intel-gpu.sh /tmp/install-intel-gpu.sh
 RUN sh /tmp/install-intel-gpu.sh && rm /tmp/install-intel-gpu.sh
 
+# Make Keystone's 120-second time limit for live events configurable (Event time limit).
+COPY patch-keystone.py /tmp/patch-keystone.py
+RUN python3 /tmp/patch-keystone.py && rm /tmp/patch-keystone.py
+
 COPY ha-entrypoint.py /usr/local/bin/ha-entrypoint
 RUN chmod 0755 /usr/local/bin/ha-entrypoint
 

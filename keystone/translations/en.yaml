@@ -13,11 +13,17 @@ configuration:
   vision_model:
     name: Vision model
     description: A vision model installed in Ollama, such as qwen3.5:9b or qwen3.5:4b.
+  event_time_limit:
+    name: Event time limit (seconds)
+    description: >-
+      How long Keystone works on each event, from Protect's request to the answer, description
+      included. Keystone's own limit is 120. If time runs out, the whole event fails, so raise it
+      for a slow Ollama server, such as 300, and set the Ollama timeout a little lower.
   vision_timeout:
     name: Ollama timeout (seconds)
     description: >-
-      How long to wait for Ollama to describe an event. Keystone gives each event 120 seconds
-      in total, so values over 110 have no effect; if Ollama takes longer, the whole event fails.
+      How long to wait for Ollama to describe an event. Keep it at least 10 seconds below the
+      event time limit; the limit ends the event first otherwise.
   vision_max_frames:
     name: Frames per event
     description: >-

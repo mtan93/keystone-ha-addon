@@ -34,8 +34,6 @@ MEMINFO = Path("/proc/meminfo")
 # Keystone's shipped default, which the image copies into config.yaml on first start.
 DEFAULT_OPENVINO_DEVICE = "AUTO:GPU,CPU"
 LOW_MEMORY_GB = 12
-# Keystone's fixed time limit for a live event (recognizeKeyFrames), description included.
-JOB_BUDGET_S = 120
 
 
 def log(message: str) -> None:
@@ -347,9 +345,12 @@ def main() -> None:
         else:
             log("No MQTT broker found in Home Assistant; MQTT events are off unless config.yaml sets one.")
 
-    # Ollama request settings. Keystone gives each live event JOB_BUDGET_S in total, from
-    # Protect's request to its answer, so the description has to arrive well within that.
-    # A slow Ollama server needs fewer, smaller frames per event.
+    # Ollama request settings. Keystone gives each live event a time limit, from Protect's
+    # request to its answer (120 s unless raised; patch-keystone.py makes it settable), and
+    # the description has to arrive within it. A slow Ollama server needs a longer limit
+    # and fewer, smaller frames per event.
+    limit = number(options, "event_time_limit", 120)
+    env["KEYSTONE_LIVE_EVENT_BUDGET"] = str(limit)
     timeout = number(options, "vision_timeout", 100)
     env["KEYSTONE_VISION_TIMEOUT"] = str(timeout)
     env["KEYSTONE_VISION_MAX_FRAMES"] = str(number(options, "vision_max_frames", 3))
@@ -379,10 +380,12 @@ def main() -> None:
     else:
         frames = env["KEYSTONE_VISION_MAX_FRAMES"]
         log(f"Event descriptions: {frames} frame{'' if frames == '1' else 's'} of at most {max_image_side} px, "
-            f"{timeout} s timeout, model kept loaded {env['KEYSTONE_VISION_KEEP_ALIVE']}.")
-        if timeout > JOB_BUDGET_S - 10:
-            log(f"Keystone gives each event {JOB_BUDGET_S} s in total, so an Ollama timeout over "
-                f"{JOB_BUDGET_S - 10} s has no effect. If Ollama takes longer, the whole event fails.")
+            f"{timeout} s timeout, model kept loaded {env['KEYSTONE_VISION_KEEP_ALIVE']}; "
+            f"each event has {limit} s in total.")
+        if timeout > limit - 10:
+            log(f"The {limit} s event time limit runs out before the {timeout} s Ollama timeout, so "
+                "the timeout has no effect; if Ollama takes longer, the whole event fails. "
+                "Raise 'Event time limit' to give Ollama longer.")
     log(f"Protect controller {controller}; dashboard on {env['KEYSTONE_WEB_BIND_HOST']}:8088; "
         f"AI Port {'on' if env['KEYSTONE_AIPORT_ENABLED'] == 'true' else 'off'}.")
     log(f"Face recognition {'on' if env['KEYSTONE_FACES_ENABLED'] == 'true' else 'off'}; "
